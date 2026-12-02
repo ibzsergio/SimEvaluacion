@@ -17,6 +17,7 @@ import {
   glosarioTramos,
 } from "../lib/glosario";
 import { copiarPdf } from "../lib/pdfArchivo";
+import StudentScrumFold from "./StudentScrumFold";
 
 const CHECKS_EN = [
   { id: "portada", label: "La primera hoja es la portada de Canva, con los datos del equipo, el nombre del proyecto y el título Glosario Bilingüe." },
@@ -81,8 +82,8 @@ export default function StudentGlosarioCard({ groupCode }: { groupCode?: string 
   const puedeIngles = Boolean(data && !data.preview && entrega.open);
   const puedeReemplazarIngles = puedeIngles && Boolean(data?.english);
 
-  return (
-    <section className="glass mb-6 border border-teal-400/30 p-4 sm:p-6">
+  const card = (
+    <section className="glass border border-teal-400/30 p-4 sm:p-6">
       <p className="text-[11px] font-bold uppercase tracking-widest text-teal-200">Actividad Scrum · equipo de proyecto</p>
       <h2 className="mt-1 text-2xl font-bold text-white">{GLOSARIO_TITULO}</h2>
       <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-100">
@@ -291,4 +292,5 @@ export default function StudentGlosarioCard({ groupCode }: { groupCode?: string 
       </div>
     </section>
   );
+  return <StudentScrumFold title={GLOSARIO_TITULO}>{card}</StudentScrumFold>;
 }

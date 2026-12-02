@@ -12,6 +12,7 @@ import {
   examenEsGrupo,
   formatExamenSize,
 } from "../lib/examScrum";
+import StudentScrumFold from "./StudentScrumFold";
 
 export default function StudentExamenCard({ groupCode }: { groupCode?: string | null }) {
   const qc = useQueryClient();
@@ -68,8 +69,8 @@ export default function StudentExamenCard({ groupCode }: { groupCode?: string | 
     setFile(next);
   }
 
-  return (
-    <section className="glass mb-6 overflow-hidden p-0">
+  const card = (
+    <section className="glass overflow-hidden p-0">
       <div className="bg-gradient-to-r from-amber-500/30 to-yellow-500/10 px-4 py-4 sm:px-5">
         <p className="text-[11px] font-bold uppercase tracking-widest text-amber-100">{EXAMEN_PROGRAMA}</p>
         <h2 className="mt-1 text-xl font-bold text-white">{EXAMEN_TITULO}</h2>
@@ -152,4 +153,5 @@ export default function StudentExamenCard({ groupCode }: { groupCode?: string | 
       </div>
     </section>
   );
+  return <StudentScrumFold title={EXAMEN_TITULO}>{card}</StudentScrumFold>;
 }

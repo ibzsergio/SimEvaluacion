@@ -25,6 +25,7 @@ import {
   repoRestante,
   repoTramos,
 } from "../lib/repoProyecto";
+import StudentScrumFold from "./StudentScrumFold";
 
 const CHECKS = [
   { id: "caratula", label: "La primera hoja es la carátula de Canva, con los datos del equipo, el nombre del proyecto y el título Repositorio Proyecto en GitHub." },
@@ -109,8 +110,8 @@ export default function StudentRepoProyectoCard({ groupCode }: { groupCode?: str
   const puedeSubir = Boolean(data?.link) && entrega.open;
   const notasAbiertas = Boolean(startedAt) || (code === "301" && now < new Date("2026-11-21T00:00:00-06:00").getTime());
 
-  return (
-    <section className="glass mb-6 border border-violet-400/30 p-4 sm:p-6">
+  const card = (
+    <section className="glass border border-violet-400/30 p-4 sm:p-6">
       <p className="text-[11px] font-bold uppercase tracking-widest text-violet-200">Actividad Scrum · equipo de proyecto</p>
       <h2 className="mt-1 text-2xl font-bold text-white">{REPO_PROYECTO_TITULO}</h2>
       <p className="mt-3 rounded-xl bg-amber-400 px-3 py-2 text-sm font-bold text-slate-950">
@@ -373,4 +374,5 @@ export default function StudentRepoProyectoCard({ groupCode }: { groupCode?: str
       ) : null}
     </section>
   );
+  return <StudentScrumFold title={REPO_PROYECTO_TITULO}>{card}</StudentScrumFold>;
 }

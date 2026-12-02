@@ -8,6 +8,7 @@ import {
   uploadStudentArbolPdf,
 } from "../lib/api";
 import { ARBOL_PDF_MAX_BYTES, ARBOL_TEXTO_MAX, ARBOL_TITULO, formatoHoraArbol, pdfPareceValido } from "../lib/arbolNavidad";
+import StudentScrumFold from "./StudentScrumFold";
 
 export default function StudentArbolNavidadCard({ groupCode }: { groupCode?: string | null }) {
   const puedeVer = groupCode === "301" || groupCode === "PRUEBA";
@@ -49,8 +50,8 @@ export default function StudentArbolNavidadCard({ groupCode }: { groupCode?: str
   if (!puedeVer || !data?.released || data.groupCode !== "301") return null;
   const puedeEscribir = !data.preview;
 
-  return (
-    <section className="glass mb-6 border border-rose-300/30 p-4 sm:p-6">
+  const card = (
+    <section className="glass border border-rose-300/30 p-4 sm:p-6">
       <p className="text-[11px] font-bold uppercase tracking-widest text-rose-200">Actividad Scrum · grupo 301</p>
       <h2 className="mt-1 text-2xl font-bold text-white">{ARBOL_TITULO}</h2>
       <p className="mt-3 text-sm leading-relaxed text-slate-100">
@@ -157,4 +158,5 @@ export default function StudentArbolNavidadCard({ groupCode }: { groupCode?: str
       {error ? <p className="mt-3 text-sm text-rose-200">{error}</p> : null}
     </section>
   );
+  return <StudentScrumFold title={ARBOL_TITULO}>{card}</StudentScrumFold>;
 }

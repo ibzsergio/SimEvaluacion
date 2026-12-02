@@ -20,6 +20,7 @@ import {
   programaDelEquipo,
 } from "../lib/tkinterGit";
 import TkinterGitGuide from "./TkinterGitGuide";
+import StudentScrumFold from "./StudentScrumFold";
 
 export default function StudentTkinterGitCard({
   groupCode,
@@ -256,14 +257,6 @@ export default function StudentTkinterGitCard({
       <TkinterGitGuide repo={repo} />
     </section>
   );
-  if (!past || cierre.open) return card;
-  return (
-    <details className="mb-6">
-      <summary className="glass cursor-pointer list-none border border-white/10 px-4 py-3 [&::-webkit-details-marker]:hidden">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Actividad Scrum anterior</p>
-        <p className="mt-1 text-lg font-bold text-white">{TKINTER_GIT_TITULO}</p>
-      </summary>
-      <div className="mt-2">{card}</div>
-    </details>
-  );
+  if (!past) return card;
+  return <StudentScrumFold title={TKINTER_GIT_TITULO}>{card}</StudentScrumFold>;
 }
