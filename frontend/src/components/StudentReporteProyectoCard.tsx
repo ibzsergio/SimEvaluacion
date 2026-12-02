@@ -16,6 +16,7 @@ import {
   reporteAbierto,
   reporteDiaInicial,
 } from "../lib/reporteProyecto";
+import StudentScrumFold from "./StudentScrumFold";
 
 type Draft = { doing: Record<string, string>; observation: Record<string, string>; commitsNote: string };
 
@@ -83,8 +84,8 @@ export default function StudentReporteProyectoCard({ groupCode }: { groupCode?: 
     }
   }
 
-  return (
-    <section className="glass mb-6 border border-sky-400/30 p-4 sm:p-6">
+  const card = (
+    <section className="glass border border-sky-400/30 p-4 sm:p-6">
       <p className="text-[11px] font-bold uppercase tracking-widest text-sky-200">Actividad Scrum · equipo de proyecto</p>
       <h2 className="mt-1 text-2xl font-bold text-white">{REPORTE_TITULO}</h2>
       <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-100">
@@ -277,4 +278,5 @@ export default function StudentReporteProyectoCard({ groupCode }: { groupCode?: 
       ) : null}
     </section>
   );
+  return <StudentScrumFold title={REPORTE_TITULO}>{card}</StudentScrumFold>;
 }

@@ -157,8 +157,8 @@ export default function StudentPage() {
 
       {data.lectura ? <StudentColorReadingCard lectura={data.lectura} /> : null}
 
-      <StudentReporteProyectoCard groupCode={data.group?.code} />
       <StudentProyectoFinalCard groupCode={data.group?.code} />
+      <StudentReporteProyectoCard groupCode={data.group?.code} />
       <StudentExamenCard groupCode={data.group?.code} />
       <StudentArbolNavidadCard groupCode={data.group?.code} />
       <StudentGlosarioCard groupCode={data.group?.code} />
