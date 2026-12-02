@@ -698,13 +698,15 @@ function sugerirNotasEquipo(input: {
           : `Criterio: el reporte muestra trabajo (${daysWithDoing}/${dayCount} días), sin commits de código claros a su nombre. Base ~6–6.8.`,
       );
     } else if (trivial > 0) {
-      raw = 5;
+      raw = 1;
       why.push(
-        `Criterio: solo commits triviales/comentarios (${trivial}) y sin actividad en el REPORTE PROYECTO. Base 5.`,
+        `Criterio: solo commits triviales/comentarios (${trivial}) y sin actividad en el REPORTE PROYECTO. Sin aporte real → base 1.`,
       );
     } else {
-      raw = 4.5;
-      why.push("Criterio: no hay evidencia clara de trabajo en código ni en el reporte. Base 4.5.");
+      raw = 0;
+      why.push(
+        "Criterio: no aportó al proyecto (sin commits de código y sin actividad en el reporte). Base 0.",
+      );
     }
 
     if (hasReporte) {
@@ -718,7 +720,10 @@ function sugerirNotasEquipo(input: {
 
     const leaderHits = input.leaderNotes.filter((note) => note.studentId === member.id);
     if (leaderHits.length) {
-      const penalty = Math.min(1, leaderHits.length * 0.35);
+      // Sin aporte: las notas del líder pesan más. Con aporte: ajuste moderado.
+      const penalty = hasCode || hasReporte
+        ? Math.min(1, leaderHits.length * 0.35)
+        : Math.min(2, leaderHits.length * 0.5);
       raw -= penalty;
       why.push(
         `Ajuste −${penalty.toFixed(1)}: notas del líder (${leaderHits
