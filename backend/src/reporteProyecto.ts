@@ -9,9 +9,26 @@ const FILE_MAX_BYTES = 4 * 1024 * 1024;
 const TITLE = "REPORTE PROYECTO";
 const MARK = "[[reporte-proyecto-state]]";
 const INICIO = "2026-11-20T00:00:00-06:00";
-const CIERRE = "2026-11-26T00:00:00-06:00";
-const CIERRE_MENSAJE = "Después del miércoles 25 de noviembre ya no se puede modificar el reporte.";
-const DIAS = ["2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25"] as const;
+const CIERRE = "2026-12-11T00:00:00-06:00";
+const CIERRE_MENSAJE =
+  "Después del jueves 10 de diciembre ya no se puede modificar el reporte. Solo se reportan días hábiles.";
+const DIAS = [
+  "2026-11-20",
+  "2026-11-23",
+  "2026-11-24",
+  "2026-11-25",
+  "2026-11-26",
+  "2026-11-27",
+  "2026-11-30",
+  "2026-12-01",
+  "2026-12-02",
+  "2026-12-03",
+  "2026-12-04",
+  "2026-12-07",
+  "2026-12-08",
+  "2026-12-09",
+  "2026-12-10",
+] as const;
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: FILE_MAX_BYTES } });
 
@@ -360,6 +377,9 @@ reporteProyectoTeacherRouter.post("/groups/:groupId/reporte-proyecto/note", asyn
   if (!parsed.success || !diaValido(parsed.data.day)) {
     return res.status(400).json({ error: "invalid_body", message: "Elige el día y al alumno." });
   }
+  if (!abierto()) {
+    return res.status(403).json({ error: "closed", message: CIERRE_MENSAJE });
+  }
   const note = clip(parsed.data.note, 400);
   try {
     const group = await prisma.classGroup.findFirst({
@@ -461,7 +481,12 @@ export function registerStudentReporteProyectoRoutes(app: import("express").Expr
     if (!team.isLeader) return res.status(403).json({ error: "not_leader", message: "Solo el líder del proyecto llena el reporte." });
     if (!abierto()) return res.status(403).json({ error: "closed", message: CIERRE_MENSAJE });
     const day = req.body?.day;
-    if (!diaValido(day)) return res.status(400).json({ error: "invalid_body", message: "Elige un día hábil: viernes 20, lunes 23, martes 24 o miércoles 25." });
+    if (!diaValido(day)) {
+      return res.status(400).json({
+        error: "invalid_body",
+        message: "Elige un día hábil del viernes 20 de noviembre al jueves 10 de diciembre (sin sábados ni domingos).",
+      });
+    }
     const incoming = Array.isArray(req.body?.members) ? req.body.members : [];
     const { anuncio, estado } = await leerEstado(team.groupId);
     const actual = diaDe(estado, team.teamKey, day);
