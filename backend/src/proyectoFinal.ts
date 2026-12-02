@@ -660,85 +660,110 @@ function sugerirNotasEquipo(input: {
       if (row?.teacherNote.trim()) daysWithTeacherNote += 1;
     }
     const reporteRatio = daysWithDoing / dayCount;
+    const hasCode = significant > 0;
+    const hasReporte = daysWithDoing > 0;
+    const relative = hasCode ? significant / maxSignificant : 0;
 
-    // Base alta si está trabajando en el proyecto (código significativo o reporte con actividad).
+    // Escala orientativa: quien sí trabajó queda cerca de 6.5–7.5; el 8 se reserva a aporte claro + reporte + sin notas negativas.
     let raw = 0;
     if (!input.snapshot || input.snapshot.status !== "ok") {
-      raw = 5.5 + reporteRatio * 1.5;
-      why.push("Sin análisis fresco del repo: base 5.5 y se suma el reporte.");
-    } else if (significant > 0) {
-      // Con cambios de código: parte de ~6 y sube un poco según aporte relativo (no por líneas).
-      raw = 6 + 1.5 * (significant / maxSignificant);
+      raw = hasReporte ? 6.5 + reporteRatio * 0.8 : 5.5;
       why.push(
-        `Commits con código/modificación: ${significant}` +
-          (trivial ? ` (se ignoraron ${trivial} solo de comentario/triviales)` : "") +
-          ".",
+        hasReporte
+          ? "Criterio: aún sin lectura completa del repo; se reconoce el trabajo del reporte (base ~6.5–7.3)."
+          : "Criterio: sin lectura del repo y sin actividad en el reporte (base 5.5).",
       );
-    } else if (daysWithDoing > 0) {
-      raw = 5 + reporteRatio * 1.5;
+    } else if (hasCode) {
+      raw = 6.5 + relative * 1.0;
+      if (reporteRatio >= 0.5) raw += 0.3;
+      if (reporteRatio >= 0.85) raw += 0.2;
+      why.push(
+        "Criterio: hay commits con modificación de código (no solo comentarios). Quien trabaja en el proyecto parte de 6.5.",
+      );
+      why.push(
+        `Evidencia Git: ${significant} commit(s) con código` +
+          (trivial ? `; ${trivial} triviales/comentarios no suman` : "") +
+          `. Aporte relativo en el equipo: ${Math.round(relative * 100)}%.`,
+      );
+    } else if (hasReporte && unmatchedSignificant > 0) {
+      raw = 6.5 + reporteRatio * 0.7;
+      why.push(
+        "Criterio: reportó trabajo y en el repo sí hay código; su usuario de Git no empató del todo, así que no se le baja de ~6.5.",
+      );
+    } else if (hasReporte) {
+      raw = 6 + reporteRatio * 0.8;
       why.push(
         trivial > 0
-          ? `Hay commits, pero solo comentarios/triviales (${trivial}). Se toma el trabajo del reporte.`
-          : unmatchedSignificant > 0
-            ? "No se emparejó su usuario de Git con claridad; sí hay actividad de código en el repo y sí reportó trabajo."
-            : "Sin commits de código emparejados; se reconoce la actividad del reporte.",
+          ? `Criterio: el reporte muestra trabajo (${daysWithDoing}/${dayCount} días), pero en Git solo se vieron commits triviales/comentarios (${trivial}). Base ~6–6.8.`
+          : `Criterio: el reporte muestra trabajo (${daysWithDoing}/${dayCount} días), sin commits de código claros a su nombre. Base ~6–6.8.`,
+      );
+    } else if (trivial > 0) {
+      raw = 5;
+      why.push(
+        `Criterio: solo commits triviales/comentarios (${trivial}) y sin actividad en el REPORTE PROYECTO. Base 5.`,
       );
     } else {
-      raw = 3;
-      why.push(
-        trivial > 0
-          ? `Solo commits triviales/comentarios (${trivial}) y sin actividad en el reporte.`
-          : "No se vieron cambios de código emparejados ni actividad en el reporte.",
-      );
+      raw = 4.5;
+      why.push("Criterio: no hay evidencia clara de trabajo en código ni en el reporte. Base 4.5.");
     }
 
-    if (daysWithDoing > 0) {
-      why.push(`Asignaciones del reporte atendidas: ${daysWithDoing}/${dayCount} días.`);
-      if (significant > 0) raw += Math.min(0.5, reporteRatio * 0.5);
+    if (hasReporte) {
+      why.push(`REPORTE PROYECTO: actividad anotada en ${daysWithDoing} de ${dayCount} días hábiles.`);
+    } else if (hasCode) {
+      why.push("REPORTE PROYECTO: sin actividad anotada; no se baja fuerte porque sí hay código.");
+      raw -= 0.2;
     } else {
-      why.push("En el REPORTE PROYECTO no aparece actividad asignada/atendida.");
-      raw -= 0.5;
+      why.push("REPORTE PROYECTO: sin actividad anotada.");
     }
 
     const leaderHits = input.leaderNotes.filter((note) => note.studentId === member.id);
-    const penaltyLeader = Math.min(1.5, leaderHits.length * 0.5);
     if (leaderHits.length) {
+      const penalty = Math.min(1, leaderHits.length * 0.35);
+      raw -= penalty;
       why.push(
-        `Notas negativas del líder (${leaderHits.length}): ${leaderHits
+        `Ajuste −${penalty.toFixed(1)}: notas del líder (${leaderHits
           .slice(0, 3)
           .map((note) => note.label)
-          .join("; ")}${leaderHits.length > 3 ? "…" : ""}.`,
+          .join("; ")}${leaderHits.length > 3 ? "…" : ""}).`,
       );
-      raw -= penaltyLeader;
     }
 
     const teacherHits = input.teacherNotes.filter((note) => note.studentId === member.id);
-    const penaltyTeacher = Math.min(1.5, teacherHits.length * 0.5);
     if (teacherHits.length) {
+      const penalty = Math.min(1, teacherHits.length * 0.35);
+      raw -= penalty;
       why.push(
-        `Notas del docente en el repositorio (${teacherHits.length}): ${teacherHits
+        `Ajuste −${penalty.toFixed(1)}: notas tuyas en el repositorio (${teacherHits
           .slice(0, 3)
           .map((note) => note.label)
-          .join("; ")}${teacherHits.length > 3 ? "…" : ""}.`,
+          .join("; ")}${teacherHits.length > 3 ? "…" : ""}).`,
       );
-      raw -= penaltyTeacher;
     }
 
     if (daysWithTeacherNote) {
-      why.push(`Anotaciones tuyas en el reporte: ${daysWithTeacherNote} día(s).`);
-      raw -= Math.min(1, daysWithTeacherNote * 0.35);
+      const penalty = Math.min(0.7, daysWithTeacherNote * 0.25);
+      raw -= penalty;
+      why.push(`Ajuste −${penalty.toFixed(1)}: anotaciones en el reporte (${daysWithTeacherNote} día(s)).`);
     }
     if (daysWithObs) {
-      why.push(`Observaciones del líder en el reporte: ${daysWithObs} día(s).`);
-      raw -= Math.min(0.8, daysWithObs * 0.25);
+      const penalty = Math.min(0.5, daysWithObs * 0.15);
+      raw -= penalty;
+      why.push(`Ajuste −${penalty.toFixed(1)}: observaciones del líder en el reporte (${daysWithObs} día(s)).`);
     }
 
-    if (member.isLeader) {
-      raw += 0.3;
-      why.push("Ajuste de líder (+0.3) por coordinación.");
+    if (member.isLeader && (hasCode || hasReporte)) {
+      raw += 0.25;
+      why.push("Ajuste +0.25: líder con evidencia de trabajo/coordinación.");
     }
+
+    // Pisos: si hay evidencia de trabajo, no dejar la provisional demasiado baja.
+    if (hasCode) raw = Math.max(raw, 6.5);
+    else if (hasReporte) raw = Math.max(raw, 6);
+
     const points = redondearMedia(raw);
-    why.push(`Provisional sugerida: ${points} / ${PUNTOS}.`);
+    why.push(
+      `Nota provisional justificada: ${points} de ${PUNTOS}. Puedes subirla o bajarla; al publicar se congela para el alumno.`,
+    );
     scores[member.id] = points;
     reasons[member.id] = why;
   }

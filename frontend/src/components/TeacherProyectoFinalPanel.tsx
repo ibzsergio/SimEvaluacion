@@ -373,7 +373,8 @@ export default function TeacherProyectoFinalPanel({
                   Calificación provisional 0–{PROYECTO_FINAL_PUNTOS}
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  Solo tú las ves. Los alumnos las ven al cerrar revisiones.
+                  Solo tú las ves. Quien sí trabajó suele quedar cerca de 6.5–7.5 (el 8 no se regala). Cada cifra trae
+                  justificación. Los alumnos las ven al cerrar revisiones.
                 </p>
                 <ul className="mt-2 space-y-3">
                   {team.members.map((member) => (
