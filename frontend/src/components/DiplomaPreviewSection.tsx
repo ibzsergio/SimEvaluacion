@@ -120,12 +120,12 @@ export default function DiplomaPreviewSection({
   const sampleName = sampleRow?.displayName ?? "Alumno de ejemplo";
   const samplePlace = sampleRow?.place ?? 5;
   const sampleExemption = sampleRow?.exemption ?? {
-    tier: "exempt" as const,
-    label: "¡EXENTADO!",
-    shortLabel: "EXENTADO",
+    tier: "keep_going" as const,
+    label: "¡TOP 10!",
+    shortLabel: "TOP 10",
   };
   const sampleTotalFirmas = sampleRow?.totalPoints ?? 55362;
-  const sampleFinalGrade = sampleExemption.tier === "exempt" ? 10 : 8.4;
+  const sampleFinalGrade = 8.4;
 
   useEffect(() => {
     let active = true;

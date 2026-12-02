@@ -86,9 +86,9 @@ export default function GroupRankingPanel({
         <p className="mt-1 text-xs text-slate-500">
           {currentPartial >= 3
             ? partialClosed
-              ? "3er parcial cerrado · Top 10: EXENTADO · 11–20: PUEDES EXENTAR · Resto: NO DECAIGAS"
-              : "3er parcial: lugares 1–20 PUEDES EXENTAR · EXENTADO (Top 10) se confirma al cerrar."
-            : "La exención (EXENTADO) solo se confirma en el 3er parcial, Top 10. En 1° y 2° el ranking no exenta."}
+              ? "Ranking cerrado · Top 10 / Top 20 / NO DECAIGAS. En este parcial no hay exención: el proyecto tiene gran valor."
+              : "Ranking activo · Top 10 / Top 20 / NO DECAIGAS. En este parcial no hay exención de examen."
+            : "El ranking se respeta. En este ciclo no hay etiqueta de EXENTADO: el proyecto pesa mucho en la calificación."}
         </p>
 
         <div className="mt-4 grid gap-3 rounded-xl border border-white/10 bg-white/5 p-4 sm:grid-cols-3">

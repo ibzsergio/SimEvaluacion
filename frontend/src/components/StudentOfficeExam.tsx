@@ -133,11 +133,6 @@ export default function StudentOfficeExam() {
             highlight
           />
         </div>
-        {data.isExempt ? (
-          <p className="mt-3 text-sm text-emerald-200">
-            Eres EXENTADO: tu calificación final permanece en 10 aunque hayas realizado el examen.
-          </p>
-        ) : null}
       </section>
     );
   }
@@ -153,15 +148,11 @@ export default function StudentOfficeExam() {
           <p>
             Tu lugar: <strong className="text-white">#{data.place}</strong> · Puntos:{" "}
             <strong className="text-white">{data.totalFirmas?.toLocaleString("es-MX")}</strong>
-            {data.isExempt ? (
-              <span className="ml-2 text-emerald-300">(EXENTADO — calificación 10)</span>
-            ) : (
-              <span>
-                {" "}
-                · Proyección sin examen: <strong>{data.projectedGradeWithoutExam?.toFixed(1)}</strong>
-                /10
-              </span>
-            )}
+            <span>
+              {" "}
+              · Proyección sin examen: <strong>{data.projectedGradeWithoutExam?.toFixed(1)}</strong>
+              /10
+            </span>
           </p>
         </div>
         <button

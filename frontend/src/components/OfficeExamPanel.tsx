@@ -70,8 +70,8 @@ export default function OfficeExamPanel({ groups }: { groups: ClassGroup[] }) {
               PowerPoint · {summary.excelCount} Excel
             </p>
             <p className="mt-2 text-xs text-slate-500">
-              Las calificaciones usan el ranking actual. EXENTADO (Top 10, calificación 10) solo en el
-              3er parcial cerrado. Si cambian los puntos, pulsa «Recalcular calificaciones».
+              Las calificaciones usan el ranking actual. En este parcial no hay EXENTADO: todos se
+              califican con escala + examen. Si cambian los puntos, pulsa «Recalcular calificaciones».
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -173,8 +173,8 @@ export default function OfficeExamPanel({ groups }: { groups: ClassGroup[] }) {
       <section className="glass p-6">
         <h3 className="text-base font-semibold text-white">Panorama general — Calificación materia</h3>
         <p className="mt-1 text-xs text-slate-500">
-          Escala (6 pts) = (puntos alumno ÷ puntos del #11) × 6 · Examen (4 pts) = aciertos/75 × 4 ·
-          EXENTADOS (solo 3er parcial cerrado, Top 10): 10 fijo
+          Escala (6 pts) = (puntos alumno ÷ puntos del #11) × 6 · Examen (4 pts) = aciertos/75 × 4.
+          En este parcial no hay calificación fija por Top 10.
         </p>
         <div className="mt-4 space-y-6">
           {rowsByGroup.map(({ group, rows }) => (

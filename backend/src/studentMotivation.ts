@@ -1,5 +1,5 @@
 import { firstNameFromDisplayName, getDailyMotivation } from "./dailyMotivation.js";
-import { getExemptionStatus, isExemptionPartial, type ExemptionStatus } from "./exemptionStatus.js";
+import { getExemptionStatus, type ExemptionStatus } from "./exemptionStatus.js";
 import type { RankingEntry } from "./ranking.js";
 
 export type StudentMotivation = {
@@ -31,7 +31,6 @@ export function buildStudentMotivation(
 ): StudentMotivation {
   const daily = getDailyMotivation(studentId);
   const exemption = getExemptionStatus(place, partialClosed, currentPartial);
-  const exemptNow = exemption.tier === "exempt";
   const base = {
     displayName,
     firstName: firstNameFromDisplayName(displayName),
@@ -50,10 +49,9 @@ export function buildStudentMotivation(
       totalStudents,
       inTop10: true,
       emoji: "🥇",
-      title: partialClosed ? exemption.label : "¡LUGAR #1!",
-      message: exemptNow
-        ? "Vas en el 1er lugar del tercer parcial. Tu desempeño te coloca como EXENTADO del examen final."
-        : "Vas en el 1er lugar del parcial. Mantén el ritmo: la exención se confirma solo en el tercer parcial.",
+      title: "¡LUGAR #1!",
+      message:
+        "Vas en el 1er lugar del parcial. El ranking se respeta; en este ciclo el proyecto tiene gran valor, así que mantén ese nivel en la entrega final.",
       pointsToTop10: null,
       exemption,
     };
@@ -66,10 +64,9 @@ export function buildStudentMotivation(
       totalStudents,
       inTop10: true,
       emoji: "🥈",
-      title: partialClosed ? exemption.label : "¡LUGAR #2!",
-      message: exemptNow
-        ? "Estás en 2° lugar del tercer parcial. Formas parte del Top 10 y quedas EXENTADO del examen final."
-        : "Estás en 2° lugar. Sigue con constancia: la exención se confirma solo en el tercer parcial.",
+      title: "¡LUGAR #2!",
+      message:
+        "Estás en 2° lugar. Formas parte del Top 10. Cuida el proyecto: en este parcial pesa mucho en tu calificación.",
       pointsToTop10: null,
       exemption,
     };
@@ -82,10 +79,9 @@ export function buildStudentMotivation(
       totalStudents,
       inTop10: true,
       emoji: "🥉",
-      title: partialClosed ? exemption.label : "¡LUGAR #3!",
-      message: exemptNow
-        ? "Vas en 3er lugar del tercer parcial. Estás en el podio y dentro del Top 10: quedas EXENTADO del examen final."
-        : "Vas en 3er lugar. Estás en el podio: la exención se confirma solo en el tercer parcial.",
+      title: "¡LUGAR #3!",
+      message:
+        "Vas en 3er lugar. Estás en el podio y en el Top 10. El proyecto tiene gran valor: no aflojes en esa entrega.",
       pointsToTop10: null,
       exemption,
     };
@@ -98,12 +94,8 @@ export function buildStudentMotivation(
       totalStudents,
       inTop10: true,
       emoji: "⭐",
-      title: partialClosed ? exemption.label : `Top 10 · lugar #${place}`,
-      message: exemptNow
-        ? `Estás en el lugar #${place} del Top 10 del tercer parcial. Quedas EXENTADO del examen final.`
-        : isExemptionPartial(currentPartial)
-          ? `Estás en el lugar #${place} del Top 10. La exención se confirma al cerrar el tercer parcial.`
-          : `Estás en el lugar #${place} del Top 10. La exención del examen final se confirma solo en el tercer parcial.`,
+      title: `Top 10 · lugar #${place}`,
+      message: `Estás en el lugar #${place} del Top 10. El ranking se respeta; en este parcial el proyecto tiene gran valor, así que cuida esa entrega.`,
       pointsToTop10: null,
       exemption,
     };
@@ -118,7 +110,7 @@ export function buildStudentMotivation(
       emoji: "🎯",
       title: exemption.label,
       message:
-        "Estás entre los lugares 11 y 20. Vas muy bien: la exención se confirma en el tercer parcial, Top 10.",
+        "Estás entre los lugares 11 y 20. Vas muy bien: con el proyecto y las entregas que faltan puedes subir al Top 10.",
       pointsToTop10: tenth ? Math.max(0, tenth.score - myScore) : null,
       exemption,
     };

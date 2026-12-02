@@ -146,9 +146,9 @@ export default function WeeklyWinnersPanel({
         <p className="mt-1 text-xs text-slate-500">
           {currentPartial >= 3
             ? partialClosed
-              ? "3er parcial · Top 10: EXENTADO · 11–20: PUEDES EXENTAR · Resto: NO DECAIGAS"
-              : "3er parcial · EXENTADO (Top 10) se confirma al cerrar"
-            : "La exención (EXENTADO) solo aplica en el 3er parcial."}
+              ? "Ranking · Top 10 / Top 20 / NO DECAIGAS. Sin exención de examen en este parcial."
+              : "Ranking · Top 10 / Top 20 / NO DECAIGAS. Sin exención de examen en este parcial."
+            : "El ranking se respeta. En este ciclo no hay EXENTADO: cuenta el proyecto."}
         </p>
 
         {partialQuery.isLoading ? (
