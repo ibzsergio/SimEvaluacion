@@ -27,6 +27,8 @@ type CommitAuthor = {
   name: string;
   email: string | null;
   commits: number;
+  significantCommits: number;
+  trivialCommits: number;
   firstCommitAt: string | null;
   lastCommitAt: string | null;
   lastMessage: string | null;
@@ -180,6 +182,8 @@ function snapshotsDe(raw: unknown): Record<string, CommitSnapshot> {
                 name: clip(a.name, 120) || "Sin nombre",
                 email: a.email ? clip(a.email, 120) : null,
                 commits: Number(a.commits) || 0,
+                significantCommits: Number(a.significantCommits) || 0,
+                trivialCommits: Number(a.trivialCommits) || 0,
                 firstCommitAt: a.firstCommitAt ? String(a.firstCommitAt) : null,
                 lastCommitAt: a.lastCommitAt ? String(a.lastCommitAt) : null,
                 lastMessage: a.lastMessage ? clip(a.lastMessage, 200) : null,
@@ -235,29 +239,112 @@ function normalizarNombre(value: string) {
     .trim();
 }
 
-function tokensDe(value: string) {
+function tokensDe(value: string, min = 3) {
   return normalizarNombre(value)
     .split(" ")
-    .filter((token) => token.length >= 3);
+    .filter((token) => token.length >= min);
 }
 
 function emparejarAutor(
-  author: { name: string; login: string | null },
+  author: { name: string; login: string | null; email?: string | null },
   members: Array<{ id: string; displayName: string }>,
 ) {
-  const authorTokens = new Set([...tokensDe(author.name), ...tokensDe(author.login ?? "")]);
+  const authorTokens = new Set([
+    ...tokensDe(author.name, 2),
+    ...tokensDe(author.login ?? "", 2),
+    ...tokensDe((author.email ?? "").split("@")[0] ?? "", 3),
+  ]);
   if (!authorTokens.size) return null;
   let best: { id: string; displayName: string; score: number } | null = null;
   for (const member of members) {
-    const memberTokens = tokensDe(member.displayName);
+    const memberTokens = tokensDe(member.displayName, 2);
     if (!memberTokens.length) continue;
-    const hits = memberTokens.filter((token) => authorTokens.has(token)).length;
-    if (hits < 1) continue;
-    const score = hits / memberTokens.length;
+    const strong = memberTokens.filter((token) => token.length >= 4 && authorTokens.has(token));
+    const hits = memberTokens.filter((token) => authorTokens.has(token));
+    if (!hits.length) continue;
+    // Un apellido o nombre fuerte basta; evita dejar "sin emparejar" por nombres largos.
+    const score = strong.length
+      ? Math.max(0.5, strong.length / Math.max(1, memberTokens.filter((t) => t.length >= 4).length))
+      : hits.length / memberTokens.length;
     if (!best || score > best.score) best = { id: member.id, displayName: member.displayName, score };
   }
-  if (!best || best.score < 0.34) return null;
+  if (!best || best.score < 0.28) return null;
   return best;
+}
+
+const CODE_EXT =
+  /\.(py|js|jsx|ts|tsx|mjs|cjs|html?|css|scss|sass|less|sql|java|c|cc|cpp|cxx|h|hpp|cs|php|vue|svelte|go|rs|kt|kts|swift|rb|sh|bash|bat|ps1|xml|json|ya?ml|toml|ini|cfg|gradle|ktm|dart|r|m|mm)$/i;
+
+function esArchivoCodigo(path: string) {
+  const base = path.split("/").pop() ?? path;
+  if (/^readme/i.test(base) || /\.(md|txt|pdf|png|jpe?g|gif|webp|svg|ico)$/i.test(base)) return false;
+  return CODE_EXT.test(base);
+}
+
+function lineaEsComentario(line: string) {
+  const body = line.replace(/^[\s+-]*/, "").trim();
+  if (!body) return true;
+  return (
+    body.startsWith("#") ||
+    body.startsWith("//") ||
+    body.startsWith("*") ||
+    body.startsWith("/*") ||
+    body.startsWith("*/") ||
+    body.startsWith("<!--") ||
+    body.startsWith("-- ") ||
+    body === "--"
+  );
+}
+
+function patchTieneCodigo(patch: string | undefined) {
+  if (!patch) return false;
+  const changed = patch.split("\n").filter((line) => {
+    if (!(line.startsWith("+") || line.startsWith("-"))) return false;
+    if (line.startsWith("+++") || line.startsWith("---")) return false;
+    return true;
+  });
+  if (!changed.length) return false;
+  return changed.some((line) => !lineaEsComentario(line));
+}
+
+function mensajeTrivial(message: string | null | undefined) {
+  const text = String(message ?? "").trim().toLowerCase();
+  if (!text) return true;
+  return /^(merge(\s|$)|merged\b|merge pull|update(\s+readme)?$|readme$|docs?\b|documentation\b|typo\b|fix(\s|$)|wip\b|test$|asdf|comentario\b|comment(\s+only)?\b|only comment|bump\b|\.+)$/i.test(
+    text,
+  );
+}
+
+async function clasificarCommit(
+  owner: string,
+  repo: string,
+  sha: string,
+  message: string | null,
+): Promise<"significant" | "trivial" | "unknown"> {
+  if (mensajeTrivial(message)) return "trivial";
+  const detail = await githubJson(`https://api.github.com/repos/${owner}/${repo}/commits/${sha}`);
+  if (detail.status === 403) return "unknown";
+  if (detail.status >= 400 || !detail.data || typeof detail.data !== "object") {
+    return mensajeTrivial(message) ? "trivial" : "significant";
+  }
+  const files = Array.isArray((detail.data as { files?: unknown }).files)
+    ? ((detail.data as { files: Array<{ filename?: string; patch?: string; status?: string }> }).files)
+    : [];
+  if (!files.length) return "trivial";
+  let tocoCodigo = false;
+  for (const file of files) {
+    const name = String(file.filename ?? "");
+    if (!esArchivoCodigo(name)) continue;
+    if (file.status === "removed" || file.status === "renamed" || file.status === "added") {
+      tocoCodigo = true;
+      break;
+    }
+    if (patchTieneCodigo(file.patch)) {
+      tocoCodigo = true;
+      break;
+    }
+  }
+  return tocoCodigo ? "significant" : "trivial";
 }
 
 async function githubJson(url: string) {
@@ -302,7 +389,7 @@ async function analizarCommits(
 ): Promise<CommitSnapshot> {
   const partes = partesGithub(link);
   if (!partes) return snapshotError("error", "La liga de GitHub no es válida.");
-  const cacheKey = `${partes.owner}/${partes.repo}`.toLowerCase();
+  const cacheKey = `v3:${partes.owner}/${partes.repo}`.toLowerCase();
   const cached = memoryCache.get(cacheKey);
   if (cached && Date.now() - cached.at < CACHE_MS) {
     return {
@@ -311,6 +398,8 @@ async function analizarCommits(
         const match = emparejarAutor(author, members);
         return {
           ...author,
+          significantCommits: author.significantCommits ?? 0,
+          trivialCommits: author.trivialCommits ?? 0,
           firstCommitAt: author.firstCommitAt ?? null,
           matchedStudentId: match?.id ?? null,
           matchedStudentName: match?.displayName ?? null,
@@ -348,6 +437,7 @@ async function analizarCommits(
   }
 
   type RawCommit = {
+    sha?: string;
     commit?: { author?: { name?: string; email?: string; date?: string }; message?: string };
     author?: { login?: string } | null;
   };
@@ -371,18 +461,19 @@ async function analizarCommits(
     if (page === MAX_PAGES || commits.length >= MAX_COMMITS) truncated = true;
   }
 
-  const byKey = new Map<
-    string,
-    {
-      login: string | null;
-      name: string;
-      email: string | null;
-      commits: number;
-      firstCommitAt: string | null;
-      lastCommitAt: string | null;
-      lastMessage: string | null;
-    }
-  >();
+  type Acc = {
+    login: string | null;
+    name: string;
+    email: string | null;
+    commits: number;
+    significantCommits: number;
+    trivialCommits: number;
+    firstCommitAt: string | null;
+    lastCommitAt: string | null;
+    lastMessage: string | null;
+    samples: Array<{ sha: string; message: string | null }>;
+  };
+  const byKey = new Map<string, Acc>();
   for (const row of commits) {
     const login = row.author?.login?.trim() || null;
     const name = clip(row.commit?.author?.name, 120) || login || "Sin nombre";
@@ -391,19 +482,24 @@ async function analizarCommits(
     const prev = byKey.get(key);
     const at = row.commit?.author?.date ?? null;
     const message = row.commit?.message ? clip(row.commit.message.split("\n")[0], 200) : null;
+    const sha = row.sha ? String(row.sha) : "";
     if (!prev) {
       byKey.set(key, {
         login,
         name,
         email,
         commits: 1,
+        significantCommits: 0,
+        trivialCommits: 0,
         firstCommitAt: at,
         lastCommitAt: at,
         lastMessage: message,
+        samples: sha ? [{ sha, message }] : [],
       });
       continue;
     }
     prev.commits += 1;
+    if (sha && prev.samples.length < 5) prev.samples.push({ sha, message });
     if (at && (!prev.lastCommitAt || at > prev.lastCommitAt)) {
       prev.lastCommitAt = at;
       prev.lastMessage = message;
@@ -413,8 +509,49 @@ async function analizarCommits(
     }
   }
 
+  // Revisa archivos de unos commits por autor: cuenta si tocó código (no solo comentarios).
+  for (const author of byKey.values()) {
+    let significant = 0;
+    let trivial = 0;
+    let unknown = 0;
+    for (const sample of author.samples) {
+      const kind = await clasificarCommit(partes.owner, partes.repo, sample.sha, sample.message);
+      if (kind === "significant") significant += 1;
+      else if (kind === "trivial") trivial += 1;
+      else unknown += 1;
+    }
+    const sampled = author.samples.length;
+    if (sampled <= 0) {
+      author.significantCommits = Math.max(0, author.commits - (mensajeTrivial(author.lastMessage) ? 1 : 0));
+      author.trivialCommits = author.commits - author.significantCommits;
+      continue;
+    }
+    // Extrapola la proporción de commits con código al total del autor.
+    const ratio = significant / sampled;
+    const trivialRatio = trivial / sampled;
+    author.significantCommits = Math.max(
+      significant,
+      Math.round(author.commits * ratio),
+    );
+    author.trivialCommits = Math.min(
+      author.commits - author.significantCommits,
+      Math.max(trivial, Math.round(author.commits * trivialRatio)),
+    );
+    if (author.significantCommits === 0 && unknown > 0 && !mensajeTrivial(author.lastMessage)) {
+      // Beneficio de la duda si hubo actividad y no se pudo leer el diff.
+      author.significantCommits = Math.max(1, Math.round(author.commits * (unknown / sampled)));
+      author.trivialCommits = Math.max(0, author.commits - author.significantCommits);
+    }
+  }
+
   const authors: CommitAuthor[] = [...byKey.values()]
-    .sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name, "es"))
+    .map(({ samples: _samples, ...author }) => author)
+    .sort(
+      (a, b) =>
+        b.significantCommits - a.significantCommits ||
+        b.commits - a.commits ||
+        a.name.localeCompare(b.name, "es"),
+    )
     .map((author) => {
       const match = emparejarAutor(author, members);
       return {
@@ -424,6 +561,7 @@ async function analizarCommits(
       };
     });
 
+  const significantTotal = authors.reduce((sum, author) => sum + author.significantCommits, 0);
   const createdTxt = repoMeta.repoCreatedAt
     ? ` Desde que se publicó el repo (${new Date(repoMeta.repoCreatedAt).toLocaleString("es-MX", {
         timeZone: "America/Mexico_City",
@@ -438,7 +576,7 @@ async function analizarCommits(
     fetchedAt: new Date().toISOString(),
     status: "ok",
     message: authors.length
-      ? `Se analizó la actividad pública de cada autor (${commits.length} commits).${createdTxt}${truncTxt}`
+      ? `Se analizó la actividad pública (${commits.length} commits; ${significantTotal} con cambios de código). Los que solo mueven comentarios no cuentan.${createdTxt}${truncTxt}`
       : `El repositorio es público, pero todavía no tiene commits legibles.${createdTxt}`,
     fullName: repoMeta.fullName,
     defaultBranch: repoMeta.defaultBranch,
@@ -479,15 +617,27 @@ function sugerirNotasEquipo(input: {
   leaderNotes: Array<{ studentId: string; label: string }>;
   teacherNotes: Array<{ studentId: string | null; label: string; points: number }>;
 }) {
-  const commitByStudent = new Map<string, number>();
+  const significantByStudent = new Map<string, number>();
+  const trivialByStudent = new Map<string, number>();
+  const unmatchedSignificant = (input.snapshot?.status === "ok" ? input.snapshot.authors : [])
+    .filter((author) => !author.matchedStudentId && author.significantCommits > 0)
+    .reduce((sum, author) => sum + author.significantCommits, 0);
+
   for (const author of input.snapshot?.status === "ok" ? input.snapshot.authors : []) {
     if (!author.matchedStudentId) continue;
-    commitByStudent.set(
+    significantByStudent.set(
       author.matchedStudentId,
-      (commitByStudent.get(author.matchedStudentId) ?? 0) + author.commits,
+      (significantByStudent.get(author.matchedStudentId) ?? 0) + (author.significantCommits || 0),
+    );
+    trivialByStudent.set(
+      author.matchedStudentId,
+      (trivialByStudent.get(author.matchedStudentId) ?? 0) + (author.trivialCommits || 0),
     );
   }
-  const maxCommits = Math.max(1, ...input.members.map((member) => commitByStudent.get(member.id) ?? 0));
+  const maxSignificant = Math.max(
+    1,
+    ...input.members.map((member) => significantByStudent.get(member.id) ?? 0),
+  );
   const dayIds = input.reporte.days.length
     ? input.reporte.days
     : Object.keys(input.reporte.reports);
@@ -497,18 +647,8 @@ function sugerirNotasEquipo(input: {
 
   for (const member of input.members) {
     const why: string[] = [];
-    const commits = commitByStudent.get(member.id) ?? 0;
-    let commitPts = 0;
-    if (!input.snapshot || input.snapshot.status !== "ok") {
-      commitPts = 2;
-      why.push("Sin análisis de commits todavía: se usó una base media hasta que analices el repo.");
-    } else if (commits <= 0) {
-      commitPts = 0;
-      why.push("Sin commits emparejados en GitHub (−4.5 de aporte en código).");
-    } else {
-      commitPts = 1.5 + 3 * (commits / maxCommits);
-      why.push(`Commits en GitHub: ${commits} (aporte relativo en el equipo).`);
-    }
+    const significant = significantByStudent.get(member.id) ?? 0;
+    const trivial = trivialByStudent.get(member.id) ?? 0;
 
     let daysWithDoing = 0;
     let daysWithObs = 0;
@@ -519,15 +659,49 @@ function sugerirNotasEquipo(input: {
       if (row?.observation.trim()) daysWithObs += 1;
       if (row?.teacherNote.trim()) daysWithTeacherNote += 1;
     }
-    const reportePts = 2.5 * (daysWithDoing / dayCount);
-    why.push(
-      daysWithDoing > 0
-        ? `Asignaciones del reporte atendidas: ${daysWithDoing}/${dayCount} días con actividad.`
-        : "En el REPORTE PROYECTO no aparece actividad asignada/atendida.",
-    );
+    const reporteRatio = daysWithDoing / dayCount;
+
+    // Base alta si está trabajando en el proyecto (código significativo o reporte con actividad).
+    let raw = 0;
+    if (!input.snapshot || input.snapshot.status !== "ok") {
+      raw = 5.5 + reporteRatio * 1.5;
+      why.push("Sin análisis fresco del repo: base 5.5 y se suma el reporte.");
+    } else if (significant > 0) {
+      // Con cambios de código: parte de ~6 y sube un poco según aporte relativo (no por líneas).
+      raw = 6 + 1.5 * (significant / maxSignificant);
+      why.push(
+        `Commits con código/modificación: ${significant}` +
+          (trivial ? ` (se ignoraron ${trivial} solo de comentario/triviales)` : "") +
+          ".",
+      );
+    } else if (daysWithDoing > 0) {
+      raw = 5 + reporteRatio * 1.5;
+      why.push(
+        trivial > 0
+          ? `Hay commits, pero solo comentarios/triviales (${trivial}). Se toma el trabajo del reporte.`
+          : unmatchedSignificant > 0
+            ? "No se emparejó su usuario de Git con claridad; sí hay actividad de código en el repo y sí reportó trabajo."
+            : "Sin commits de código emparejados; se reconoce la actividad del reporte.",
+      );
+    } else {
+      raw = 3;
+      why.push(
+        trivial > 0
+          ? `Solo commits triviales/comentarios (${trivial}) y sin actividad en el reporte.`
+          : "No se vieron cambios de código emparejados ni actividad en el reporte.",
+      );
+    }
+
+    if (daysWithDoing > 0) {
+      why.push(`Asignaciones del reporte atendidas: ${daysWithDoing}/${dayCount} días.`);
+      if (significant > 0) raw += Math.min(0.5, reporteRatio * 0.5);
+    } else {
+      why.push("En el REPORTE PROYECTO no aparece actividad asignada/atendida.");
+      raw -= 0.5;
+    }
 
     const leaderHits = input.leaderNotes.filter((note) => note.studentId === member.id);
-    const penaltyLeader = Math.min(2.5, leaderHits.length * 0.75);
+    const penaltyLeader = Math.min(1.5, leaderHits.length * 0.5);
     if (leaderHits.length) {
       why.push(
         `Notas negativas del líder (${leaderHits.length}): ${leaderHits
@@ -535,10 +709,11 @@ function sugerirNotasEquipo(input: {
           .map((note) => note.label)
           .join("; ")}${leaderHits.length > 3 ? "…" : ""}.`,
       );
+      raw -= penaltyLeader;
     }
 
     const teacherHits = input.teacherNotes.filter((note) => note.studentId === member.id);
-    const penaltyTeacher = Math.min(2, teacherHits.length * 0.75);
+    const penaltyTeacher = Math.min(1.5, teacherHits.length * 0.5);
     if (teacherHits.length) {
       why.push(
         `Notas del docente en el repositorio (${teacherHits.length}): ${teacherHits
@@ -546,21 +721,21 @@ function sugerirNotasEquipo(input: {
           .map((note) => note.label)
           .join("; ")}${teacherHits.length > 3 ? "…" : ""}.`,
       );
+      raw -= penaltyTeacher;
     }
 
-    const penaltyReporteTeacher = Math.min(1.5, daysWithTeacherNote * 0.5);
     if (daysWithTeacherNote) {
       why.push(`Anotaciones tuyas en el reporte: ${daysWithTeacherNote} día(s).`);
+      raw -= Math.min(1, daysWithTeacherNote * 0.35);
     }
-    const penaltyObs = Math.min(1.5, daysWithObs * 0.4);
     if (daysWithObs) {
       why.push(`Observaciones del líder en el reporte: ${daysWithObs} día(s).`);
+      raw -= Math.min(0.8, daysWithObs * 0.25);
     }
 
-    let raw = commitPts + reportePts - penaltyLeader - penaltyTeacher - penaltyReporteTeacher - penaltyObs;
     if (member.isLeader) {
-      raw += 0.5;
-      why.push("Ajuste de líder (+0.5) por coordinación del equipo.");
+      raw += 0.3;
+      why.push("Ajuste de líder (+0.3) por coordinación.");
     }
     const points = redondearMedia(raw);
     why.push(`Provisional sugerida: ${points} / ${PUNTOS}.`);
@@ -979,9 +1154,10 @@ proyectoFinalTeacherRouter.post("/groups/:groupId/proyecto-final/suggest", async
       isLeader: item.student.id === team.leaderId,
     }));
 
-  let snapshot = estado.commitSnapshots[body.data.teamKey] ?? null;
   const link = estado.links[body.data.teamKey];
-  if ((!snapshot || snapshot.status !== "ok") && link) {
+  let snapshot = estado.commitSnapshots[body.data.teamKey] ?? null;
+  // Siempre reanaliza al sugerir: aplica emparejado nuevo y commits con código (no solo comentarios).
+  if (link) {
     snapshot = await analizarCommits(link, members);
     estado.commitSnapshots[body.data.teamKey] = snapshot;
   }

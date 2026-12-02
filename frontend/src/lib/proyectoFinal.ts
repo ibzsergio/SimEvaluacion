@@ -14,6 +14,8 @@ export type ProyectoFinalCommitAuthor = {
   name: string;
   email: string | null;
   commits: number;
+  significantCommits?: number;
+  trivialCommits?: number;
   firstCommitAt: string | null;
   lastCommitAt: string | null;
   lastMessage: string | null;
@@ -51,7 +53,7 @@ export type ProyectoFinalReporte = {
 };
 
 export const PROYECTO_FINAL_CRITERIOS =
-  "La calificación 0–8 considera commits desde que se publicó el repo, si atendieron las asignaciones del REPORTE PROYECTO y las notas negativas del líder/docente.";
+  "La calificación 0–8 considera si cada integrante trabajó en el proyecto con commits de código (no solo comentarios), si atendió el REPORTE PROYECTO y si hay notas negativas.";
 
 export function formatoHoraProyectoFinal(at: number | string) {
   return new Date(at).toLocaleString("es-MX", {

@@ -222,7 +222,14 @@ export default function TeacherProyectoFinalPanel({
                                 {" · "}
                                 {author.matchedStudentName ?? "sin emparejar"}
                               </span>
-                              <span className="text-slate-300">{author.commits} commits</span>
+                              <span className="text-slate-300">
+                                {author.significantCommits ?? 0} con código
+                                {(author.trivialCommits ?? 0) > 0
+                                  ? ` · ${author.trivialCommits} triviales`
+                                  : ""}
+                                {" · "}
+                                {author.commits} total
+                              </span>
                             </div>
                             <p className="text-xs text-slate-400">
                               {author.firstCommitAt
