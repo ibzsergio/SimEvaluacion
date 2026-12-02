@@ -4,12 +4,14 @@ import { prisma } from "./prisma.js";
 import { todayClassDayDate } from "./classDayService.js";
 import { requireAuth, requireStudent, requireTeacher, type AuthedRequest } from "./middleware.js";
 import { getPreviewViewGroup, isPreviewControlNumber, requireNotPreviewStudent } from "./previewStudent.js";
+import { resumenReporteParaEquipos } from "./reporteProyecto.js";
 
 const PUNTOS = 8;
 const TITLE = "Proyecto Final";
 const MARK = "[[proyecto-final-state]]";
 const CACHE_MS = 8 * 60 * 1000;
-const MAX_COMMITS = 300;
+const MAX_COMMITS = 500;
+const MAX_PAGES = 5;
 
 type Review = {
   id: string;
@@ -24,6 +26,7 @@ type CommitAuthor = {
   name: string;
   email: string | null;
   commits: number;
+  firstCommitAt: string | null;
   lastCommitAt: string | null;
   lastMessage: string | null;
   matchedStudentId: string | null;
@@ -36,7 +39,9 @@ type CommitSnapshot = {
   message: string;
   fullName: string | null;
   defaultBranch: string | null;
+  repoCreatedAt: string | null;
   totalCommits: number;
+  truncated: boolean;
   authors: CommitAuthor[];
 };
 
@@ -136,7 +141,9 @@ function snapshotsDe(raw: unknown): Record<string, CommitSnapshot> {
       message: clip(row.message, 300),
       fullName: row.fullName ? clip(row.fullName, 200) : null,
       defaultBranch: row.defaultBranch ? clip(row.defaultBranch, 80) : null,
+      repoCreatedAt: row.repoCreatedAt ? String(row.repoCreatedAt) : null,
       totalCommits: Number(row.totalCommits) || 0,
+      truncated: Boolean(row.truncated),
       authors: Array.isArray(row.authors)
         ? row.authors.flatMap((author) => {
             if (!author || typeof author !== "object") return [];
@@ -147,6 +154,7 @@ function snapshotsDe(raw: unknown): Record<string, CommitSnapshot> {
                 name: clip(a.name, 120) || "Sin nombre",
                 email: a.email ? clip(a.email, 120) : null,
                 commits: Number(a.commits) || 0,
+                firstCommitAt: a.firstCommitAt ? String(a.firstCommitAt) : null,
                 lastCommitAt: a.lastCommitAt ? String(a.lastCommitAt) : null,
                 lastMessage: a.lastMessage ? clip(a.lastMessage, 200) : null,
                 matchedStudentId: a.matchedStudentId ? String(a.matchedStudentId) : null,
@@ -244,22 +252,30 @@ async function githubJson(url: string) {
   return { status: res.status, data, remaining: res.headers.get("x-ratelimit-remaining") };
 }
 
+function snapshotError(
+  status: CommitSnapshot["status"],
+  message: string,
+  extra?: Partial<Pick<CommitSnapshot, "fullName" | "defaultBranch" | "repoCreatedAt">>,
+): CommitSnapshot {
+  return {
+    fetchedAt: new Date().toISOString(),
+    status,
+    message,
+    fullName: extra?.fullName ?? null,
+    defaultBranch: extra?.defaultBranch ?? null,
+    repoCreatedAt: extra?.repoCreatedAt ?? null,
+    totalCommits: 0,
+    truncated: false,
+    authors: [],
+  };
+}
+
 async function analizarCommits(
   link: string,
   members: Array<{ id: string; displayName: string }>,
 ): Promise<CommitSnapshot> {
   const partes = partesGithub(link);
-  if (!partes) {
-    return {
-      fetchedAt: new Date().toISOString(),
-      status: "error",
-      message: "La liga de GitHub no es válida.",
-      fullName: null,
-      defaultBranch: null,
-      totalCommits: 0,
-      authors: [],
-    };
-  }
+  if (!partes) return snapshotError("error", "La liga de GitHub no es válida.");
   const cacheKey = `${partes.owner}/${partes.repo}`.toLowerCase();
   const cached = memoryCache.get(cacheKey);
   if (cached && Date.now() - cached.at < CACHE_MS) {
@@ -269,6 +285,7 @@ async function analizarCommits(
         const match = emparejarAutor(author, members);
         return {
           ...author,
+          firstCommitAt: author.firstCommitAt ?? null,
           matchedStudentId: match?.id ?? null,
           matchedStudentName: match?.displayName ?? null,
         };
@@ -278,49 +295,30 @@ async function analizarCommits(
 
   const repoRes = await githubJson(`https://api.github.com/repos/${partes.owner}/${partes.repo}`);
   if (repoRes.status === 403) {
-    return {
-      fetchedAt: new Date().toISOString(),
-      status: "rate_limit",
-      message: "GitHub limitó las consultas. Espera unos minutos e inténtalo otra vez.",
-      fullName: null,
-      defaultBranch: null,
-      totalCommits: 0,
-      authors: [],
-    };
+    return snapshotError("rate_limit", "GitHub limitó las consultas. Espera unos minutos e inténtalo otra vez.");
   }
   if (repoRes.status === 404) {
-    return {
-      fetchedAt: new Date().toISOString(),
-      status: "private",
-      message: "El repositorio no es público o no existe. Avisa al líder para que lo haga público.",
-      fullName: null,
-      defaultBranch: null,
-      totalCommits: 0,
-      authors: [],
-    };
+    return snapshotError(
+      "private",
+      "El repositorio no es público o no existe. Avisa al líder para que lo haga público.",
+    );
   }
   if (repoRes.status >= 400 || !repoRes.data || typeof repoRes.data !== "object") {
-    return {
-      fetchedAt: new Date().toISOString(),
-      status: "error",
-      message: "No se pudo leer el repositorio en GitHub.",
-      fullName: null,
-      defaultBranch: null,
-      totalCommits: 0,
-      authors: [],
-    };
+    return snapshotError("error", "No se pudo leer el repositorio en GitHub.");
   }
-  const repo = repoRes.data as { private?: boolean; full_name?: string; default_branch?: string };
+  const repo = repoRes.data as {
+    private?: boolean;
+    full_name?: string;
+    default_branch?: string;
+    created_at?: string;
+  };
+  const repoMeta = {
+    fullName: repo.full_name ?? `${partes.owner}/${partes.repo}`,
+    defaultBranch: repo.default_branch ?? null,
+    repoCreatedAt: repo.created_at ?? null,
+  };
   if (repo.private) {
-    return {
-      fetchedAt: new Date().toISOString(),
-      status: "private",
-      message: "El repositorio no es público. Avisa al líder para que lo haga público.",
-      fullName: repo.full_name ?? `${partes.owner}/${partes.repo}`,
-      defaultBranch: repo.default_branch ?? null,
-      totalCommits: 0,
-      authors: [],
-    };
+    return snapshotError("private", "El repositorio no es público. Avisa al líder para que lo haga público.", repoMeta);
   }
 
   type RawCommit = {
@@ -328,25 +326,23 @@ async function analizarCommits(
     author?: { login?: string } | null;
   };
   const commits: RawCommit[] = [];
-  for (let page = 1; page <= 3 && commits.length < MAX_COMMITS; page += 1) {
+  let truncated = false;
+  for (let page = 1; page <= MAX_PAGES && commits.length < MAX_COMMITS; page += 1) {
     const pageRes = await githubJson(
       `https://api.github.com/repos/${partes.owner}/${partes.repo}/commits?per_page=100&page=${page}`,
     );
     if (pageRes.status === 403) {
-      return {
-        fetchedAt: new Date().toISOString(),
-        status: "rate_limit",
-        message: "GitHub limitó las consultas. Espera unos minutos e inténtalo otra vez.",
-        fullName: repo.full_name ?? `${partes.owner}/${partes.repo}`,
-        defaultBranch: repo.default_branch ?? null,
-        totalCommits: 0,
-        authors: [],
-      };
+      return snapshotError(
+        "rate_limit",
+        "GitHub limitó las consultas. Espera unos minutos e inténtalo otra vez.",
+        repoMeta,
+      );
     }
     if (pageRes.status >= 400 || !Array.isArray(pageRes.data)) break;
     const batch = pageRes.data as RawCommit[];
     commits.push(...batch);
     if (batch.length < 100) break;
+    if (page === MAX_PAGES || commits.length >= MAX_COMMITS) truncated = true;
   }
 
   const byKey = new Map<
@@ -356,6 +352,7 @@ async function analizarCommits(
       name: string;
       email: string | null;
       commits: number;
+      firstCommitAt: string | null;
       lastCommitAt: string | null;
       lastMessage: string | null;
     }
@@ -369,13 +366,24 @@ async function analizarCommits(
     const at = row.commit?.author?.date ?? null;
     const message = row.commit?.message ? clip(row.commit.message.split("\n")[0], 200) : null;
     if (!prev) {
-      byKey.set(key, { login, name, email, commits: 1, lastCommitAt: at, lastMessage: message });
+      byKey.set(key, {
+        login,
+        name,
+        email,
+        commits: 1,
+        firstCommitAt: at,
+        lastCommitAt: at,
+        lastMessage: message,
+      });
       continue;
     }
     prev.commits += 1;
     if (at && (!prev.lastCommitAt || at > prev.lastCommitAt)) {
       prev.lastCommitAt = at;
       prev.lastMessage = message;
+    }
+    if (at && (!prev.firstCommitAt || at < prev.firstCommitAt)) {
+      prev.firstCommitAt = at;
     }
   }
 
@@ -390,15 +398,27 @@ async function analizarCommits(
       };
     });
 
+  const createdTxt = repoMeta.repoCreatedAt
+    ? ` Desde que se publicó el repo (${new Date(repoMeta.repoCreatedAt).toLocaleString("es-MX", {
+        timeZone: "America/Mexico_City",
+        dateStyle: "short",
+        timeStyle: "short",
+      })}).`
+    : "";
+  const truncTxt = truncated
+    ? ` Se leyeron los ${commits.length} commits más recientes (tope de análisis).`
+    : "";
   const snapshot: CommitSnapshot = {
     fetchedAt: new Date().toISOString(),
     status: "ok",
     message: authors.length
-      ? `Se leyeron ${commits.length} commits públicos.`
-      : "El repositorio es público, pero todavía no tiene commits legibles.",
-    fullName: repo.full_name ?? `${partes.owner}/${partes.repo}`,
-    defaultBranch: repo.default_branch ?? null,
+      ? `Se analizó la actividad pública de cada autor (${commits.length} commits).${createdTxt}${truncTxt}`
+      : `El repositorio es público, pero todavía no tiene commits legibles.${createdTxt}`,
+    fullName: repoMeta.fullName,
+    defaultBranch: repoMeta.defaultBranch,
+    repoCreatedAt: repoMeta.repoCreatedAt,
     totalCommits: commits.length,
+    truncated,
     authors,
   };
   memoryCache.set(cacheKey, { at: Date.now(), snapshot });
@@ -586,35 +606,54 @@ proyectoFinalTeacherRouter.get("/groups/:groupId/proyecto-final", async (req: Au
     }),
   ]);
   const ordered = [...teams].sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }) || a.id.localeCompare(b.id));
+  const teamRows = ordered.map((team) => {
+    const teamKey = `project:${team.id}`;
+    const members = [...team.members]
+      .sort((a, b) => {
+        if (a.student.id === team.leaderId) return -1;
+        if (b.student.id === team.leaderId) return 1;
+        return a.student.displayName.localeCompare(b.student.displayName, "es");
+      })
+      .map((item) => ({
+        id: item.student.id,
+        displayName: item.student.displayName,
+        isLeader: item.student.id === team.leaderId,
+        score: estado.scores[teamKey]?.[item.student.id] ?? null,
+      }));
+    return {
+      teamKey,
+      teamName: team.name,
+      leaderId: team.leaderId,
+      leaderName: members.find((member) => member.isLeader)?.displayName ?? null,
+      link: estado.links[teamKey] ?? null,
+      reviewsClosed: Boolean(estado.reviewsClosed[teamKey]),
+      reviews: estado.reviews[teamKey] ?? [],
+      members,
+      commitSnapshot: estado.commitSnapshots[teamKey] ?? null,
+    };
+  });
+  const reportes = await resumenReporteParaEquipos(
+    groupId,
+    teamRows.map((team) => ({
+      teamKey: team.teamKey,
+      members: team.members.map((member) => ({
+        id: member.id,
+        displayName: member.displayName,
+        isLeader: member.isLeader,
+      })),
+    })),
+  );
   return res.json({
     groupCode: group.code,
     maxPoints: PUNTOS,
-    teams: ordered.map((team) => {
-      const teamKey = `project:${team.id}`;
-      const members = [...team.members]
-        .sort((a, b) => {
-          if (a.student.id === team.leaderId) return -1;
-          if (b.student.id === team.leaderId) return 1;
-          return a.student.displayName.localeCompare(b.student.displayName, "es");
-        })
-        .map((item) => ({
-          id: item.student.id,
-          displayName: item.student.displayName,
-          isLeader: item.student.id === team.leaderId,
-          score: estado.scores[teamKey]?.[item.student.id] ?? null,
-        }));
-      return {
-        teamKey,
-        teamName: team.name,
-        leaderId: team.leaderId,
-        leaderName: members.find((member) => member.isLeader)?.displayName ?? null,
-        link: estado.links[teamKey] ?? null,
-        reviewsClosed: Boolean(estado.reviewsClosed[teamKey]),
-        reviews: estado.reviews[teamKey] ?? [],
-        members,
-        commitSnapshot: estado.commitSnapshots[teamKey] ?? null,
-      };
-    }),
+    criteria: {
+      github: "Toda la actividad pública de cada integrante desde que se publicó el repositorio en GitHub.",
+      reporte: "Las anotaciones diarias del REPORTE PROYECTO (qué hizo cada quien, observaciones y notas del docente).",
+    },
+    teams: teamRows.map((team) => ({
+      ...team,
+      reporte: reportes[team.teamKey] ?? { days: [], reports: {} },
+    })),
   });
 });
 
@@ -802,6 +841,10 @@ export function registerStudentProyectoFinalRoutes(app: import("express").Expres
       scores: team.isLeader ? estado.scores[team.teamKey] ?? {} : {},
       commitSnapshot: null,
       maxPoints: PUNTOS,
+      criteria: {
+        github: "Toda la actividad pública de cada integrante desde que se publicó el repositorio en GitHub.",
+        reporte: "Las anotaciones diarias del REPORTE PROYECTO.",
+      },
     });
   });
 

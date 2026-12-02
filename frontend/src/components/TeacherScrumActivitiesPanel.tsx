@@ -278,8 +278,8 @@ export default function TeacherScrumActivitiesPanel({
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Actividad Scrum · hoy</p>
               <h3 className="mt-1 text-xl font-bold text-white">Proyecto Final</h3>
               <p className="mt-1 text-sm text-slate-400">
-                El líder deja la liga pública de GitHub. Analizas commits por autor, dejas revisiones y calificas de 0 a 8
-                (provisional hasta cerrar revisiones). Grupos 301 y 302.
+                Calificación 0–8 según toda la actividad en GitHub desde que se publicó el repo y las anotaciones diarias
+                del REPORTE PROYECTO. Dejas revisiones y notas (provisional hasta cerrar). Grupos 301 y 302.
               </p>
             </div>
             <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-100">

@@ -11,9 +11,11 @@ import {
 import {
   etiquetaSnapshot,
   formatoHoraProyectoFinal,
+  PROYECTO_FINAL_CRITERIOS,
   PROYECTO_FINAL_PUNTOS,
   PROYECTO_FINAL_TITULO,
 } from "../lib/proyectoFinal";
+import { REPORTE_DIAS } from "../lib/reporteProyecto";
 import type { ClassGroup } from "../lib/types";
 
 export default function TeacherProyectoFinalPanel({
@@ -118,9 +120,9 @@ export default function TeacherProyectoFinalPanel({
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Actividad Scrum · publicada</p>
         <h2 className="mt-1 text-2xl font-bold text-white">{PROYECTO_FINAL_TITULO}</h2>
         <p className="mt-2 max-w-3xl text-sm text-slate-300">
-          Grupo {selectedGroup?.code ?? "—"}. El líder deja la liga pública de GitHub. Analizas commits por autor,
-          dejas revisiones y calificas de 0 a {PROYECTO_FINAL_PUNTOS}. La nota se publica al guardar; al cerrar revisiones
-          ya no se edita sin reabrir.
+          Grupo {selectedGroup?.code ?? "—"}. {PROYECTO_FINAL_CRITERIOS} Analiza commits desde la publicación del repo,
+          revisa las anotaciones diarias del REPORTE PROYECTO, deja revisiones y califica de 0 a {PROYECTO_FINAL_PUNTOS}.
+          La nota se publica al guardar; al cerrar revisiones ya no se edita sin reabrir.
         </p>
         {error ? <p className="mt-3 text-sm text-rose-200">{error}</p> : null}
         {query.isError ? <p className="mt-3 text-sm text-rose-200">{getApiErrorMessage(query.error)}</p> : null}
@@ -163,7 +165,7 @@ export default function TeacherProyectoFinalPanel({
                   onClick={() => analyzeMutation.mutate(team.teamKey)}
                   className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50"
                 >
-                  {analyzeMutation.isPending ? "Analizando..." : "Analizar commits"}
+                  {analyzeMutation.isPending ? "Analizando..." : "Analizar actividad desde publicación"}
                 </button>
                 <button
                   type="button"
@@ -190,22 +192,32 @@ export default function TeacherProyectoFinalPanel({
                   {snapshot.status === "ok" ? (
                     <>
                       <p className="mt-1 text-xs text-slate-400">
-                        {snapshot.fullName ?? "repo"} · {snapshot.totalCommits} commits leídos
-                        {snapshot.fetchedAt ? ` · ${formatoHoraProyectoFinal(snapshot.fetchedAt)}` : ""}
+                        {snapshot.fullName ?? "repo"} · {snapshot.totalCommits} commits
+                        {snapshot.repoCreatedAt
+                          ? ` · publicado ${formatoHoraProyectoFinal(snapshot.repoCreatedAt)}`
+                          : ""}
+                        {snapshot.fetchedAt ? ` · leído ${formatoHoraProyectoFinal(snapshot.fetchedAt)}` : ""}
+                        {snapshot.truncated ? " · tope de análisis" : ""}
                       </p>
-                      <ul className="mt-2 space-y-1 text-sm text-slate-100">
+                      <ul className="mt-2 space-y-2 text-sm text-slate-100">
                         {snapshot.authors.map((author) => (
-                          <li key={`${author.name}-${author.login ?? ""}-${author.email ?? ""}`} className="flex flex-wrap justify-between gap-2">
-                            <span>
-                              <span className="font-semibold">{author.name}</span>
-                              {author.login ? ` (@${author.login})` : ""}
-                              {" · "}
-                              {author.matchedStudentName ?? "sin emparejar"}
-                            </span>
-                            <span className="text-slate-300">
-                              {author.commits} commits
-                              {author.lastCommitAt ? ` · ${formatoHoraProyectoFinal(author.lastCommitAt)}` : ""}
-                            </span>
+                          <li key={`${author.name}-${author.login ?? ""}-${author.email ?? ""}`}>
+                            <div className="flex flex-wrap justify-between gap-2">
+                              <span>
+                                <span className="font-semibold">{author.name}</span>
+                                {author.login ? ` (@${author.login})` : ""}
+                                {" · "}
+                                {author.matchedStudentName ?? "sin emparejar"}
+                              </span>
+                              <span className="text-slate-300">{author.commits} commits</span>
+                            </div>
+                            <p className="text-xs text-slate-400">
+                              {author.firstCommitAt
+                                ? `Desde ${formatoHoraProyectoFinal(author.firstCommitAt)}`
+                                : "Sin fecha inicial"}
+                              {author.lastCommitAt ? ` → ${formatoHoraProyectoFinal(author.lastCommitAt)}` : ""}
+                              {author.lastMessage ? ` · ${author.lastMessage}` : ""}
+                            </p>
                           </li>
                         ))}
                       </ul>
@@ -217,8 +229,65 @@ export default function TeacherProyectoFinalPanel({
                   ) : null}
                 </div>
               ) : (
-                <p className="mt-3 text-sm text-slate-400">Todavía no has analizado commits de este equipo.</p>
+                <p className="mt-3 text-sm text-slate-400">Todavía no has analizado la actividad de este equipo.</p>
               )}
+
+              <div className="mt-3 rounded-xl border border-amber-300/30 bg-amber-400/10 p-3">
+                <p className="text-xs font-bold uppercase tracking-widest text-amber-100">
+                  Anotaciones REPORTE PROYECTO
+                </p>
+                <p className="mt-1 text-xs text-amber-50/90">
+                  Cuentan para el 8 del proyecto: qué reportó el líder cada día, observaciones y tus notas.
+                </p>
+                <ul className="mt-2 space-y-3">
+                  {(team.reporte?.days?.length ? team.reporte.days : REPORTE_DIAS.map((d) => d.id)).map((dayId) => {
+                    const label = REPORTE_DIAS.find((day) => day.id === dayId)?.label ?? dayId;
+                    const dia = team.reporte?.reports?.[dayId];
+                    const conTexto =
+                      dia &&
+                      (dia.commitsNote.trim() ||
+                        dia.members.some(
+                          (member) =>
+                            member.doing.trim() || member.observation.trim() || member.teacherNote.trim(),
+                        ));
+                    return (
+                      <li key={dayId} className="rounded-lg border border-white/10 bg-slate-950/30 p-2">
+                        <p className="text-sm font-semibold text-white">{label}</p>
+                        {!conTexto ? (
+                          <p className="mt-1 text-xs text-slate-400">Sin anotaciones ese día.</p>
+                        ) : (
+                          <>
+                            {dia.commitsNote.trim() ? (
+                              <p className="mt-1 text-xs text-slate-200">
+                                <span className="font-semibold">Commits del día:</span> {dia.commitsNote}
+                              </p>
+                            ) : null}
+                            <ul className="mt-1 space-y-1 text-xs text-slate-100">
+                              {dia.members
+                                .filter(
+                                  (member) =>
+                                    member.doing.trim() ||
+                                    member.observation.trim() ||
+                                    member.teacherNote.trim(),
+                                )
+                                .map((member) => (
+                                  <li key={`${dayId}-${member.id}`}>
+                                    <span className="font-semibold">{member.displayName}:</span>{" "}
+                                    {member.doing.trim() || "Sin actividad anotada"}
+                                    {member.observation.trim() ? ` · Obs: ${member.observation}` : ""}
+                                    {member.teacherNote.trim() ? (
+                                      <span className="text-amber-100"> · Tu nota: {member.teacherNote}</span>
+                                    ) : null}
+                                  </li>
+                                ))}
+                            </ul>
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
 
               <div className="mt-3 rounded-xl border border-white/10 p-3">
                 <p className="text-xs font-bold uppercase tracking-widest text-slate-300">Revisiones</p>

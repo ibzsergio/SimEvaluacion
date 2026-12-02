@@ -14,6 +14,7 @@ export type ProyectoFinalCommitAuthor = {
   name: string;
   email: string | null;
   commits: number;
+  firstCommitAt: string | null;
   lastCommitAt: string | null;
   lastMessage: string | null;
   matchedStudentId: string | null;
@@ -26,9 +27,31 @@ export type ProyectoFinalCommitSnapshot = {
   message: string;
   fullName: string | null;
   defaultBranch: string | null;
+  repoCreatedAt: string | null;
   totalCommits: number;
+  truncated: boolean;
   authors: ProyectoFinalCommitAuthor[];
 };
+
+export type ProyectoFinalReporteDia = {
+  commitsNote: string;
+  members: Array<{
+    id: string;
+    displayName: string;
+    isLeader: boolean;
+    doing: string;
+    observation: string;
+    teacherNote: string;
+  }>;
+};
+
+export type ProyectoFinalReporte = {
+  days: string[];
+  reports: Record<string, ProyectoFinalReporteDia>;
+};
+
+export const PROYECTO_FINAL_CRITERIOS =
+  "La calificación 0–8 considera toda la actividad de cada integrante desde que se publicó el repositorio en GitHub y las anotaciones diarias del REPORTE PROYECTO.";
 
 export function formatoHoraProyectoFinal(at: number | string) {
   return new Date(at).toLocaleString("es-MX", {

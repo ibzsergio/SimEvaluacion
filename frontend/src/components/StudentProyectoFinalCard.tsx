@@ -3,6 +3,7 @@ import { useState } from "react";
 import { fetchStudentProyectoFinal, getApiErrorMessage, saveProyectoFinalLink } from "../lib/api";
 import {
   formatoHoraProyectoFinal,
+  PROYECTO_FINAL_CRITERIOS,
   PROYECTO_FINAL_PUNTOS,
   PROYECTO_FINAL_TITULO,
 } from "../lib/proyectoFinal";
@@ -38,14 +39,13 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
       <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-200">Actividad Scrum · equipo de proyecto</p>
       <h2 className="mt-1 text-2xl font-bold text-white">{PROYECTO_FINAL_TITULO}</h2>
       <p className="mt-3 rounded-xl bg-emerald-400 px-3 py-2 text-sm font-bold text-slate-950">
-        Calificación del proyecto: de 0 a {PROYECTO_FINAL_PUNTOS}. El líder pega la liga pública de GitHub; el docente revisa
-        los commits y deja observaciones.
+        Calificación del proyecto: de 0 a {PROYECTO_FINAL_PUNTOS}. {PROYECTO_FINAL_CRITERIOS}
       </p>
       <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-100">
-        <p>El repositorio tiene que estar público para que el docente pueda leer los commits de cada integrante.</p>
+        <p>El repositorio tiene que estar público para que el docente pueda leer toda la actividad de cada integrante desde que se publicó en GitHub.</p>
         <p>
-          Solo el líder guarda o cambia la liga. Todo el equipo ve la liga, las revisiones del docente y su calificación
-          provisional.
+          También cuenta lo que el líder reportó cada día en REPORTE PROYECTO y las anotaciones del docente ahí. Solo el
+          líder guarda o cambia la liga. Todo el equipo ve la liga, las revisiones y su calificación provisional.
         </p>
       </div>
       {data?.preview ? (

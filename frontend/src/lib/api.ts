@@ -1818,6 +1818,7 @@ export type ProyectoFinalStudent = {
   scores: Record<string, number>;
   commitSnapshot: import("./proyectoFinal").ProyectoFinalCommitSnapshot | null;
   maxPoints: number;
+  criteria?: { github: string; reporte: string };
 };
 
 export async function fetchStudentProyectoFinal() {
@@ -1833,6 +1834,7 @@ export async function saveProyectoFinalLink(url: string) {
 export type ProyectoFinalTeacher = {
   groupCode: string;
   maxPoints: number;
+  criteria?: { github: string; reporte: string };
   teams: Array<{
     teamKey: string;
     teamName: string;
@@ -1843,6 +1845,7 @@ export type ProyectoFinalTeacher = {
     reviews: import("./proyectoFinal").ProyectoFinalReview[];
     members: Array<{ id: string; displayName: string; isLeader: boolean; score: number | null }>;
     commitSnapshot: import("./proyectoFinal").ProyectoFinalCommitSnapshot | null;
+    reporte: import("./proyectoFinal").ProyectoFinalReporte;
   }>;
 };
 

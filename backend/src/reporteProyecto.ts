@@ -204,6 +204,60 @@ function reporteDe(
   return reports;
 }
 
+export type ResumenReporteDia = {
+  commitsNote: string;
+  members: Array<{
+    id: string;
+    displayName: string;
+    isLeader: boolean;
+    doing: string;
+    observation: string;
+    teacherNote: string;
+  }>;
+};
+
+/** Resumen de anotaciones diarias del REPORTE PROYECTO para calificar el Proyecto Final. */
+export async function resumenReporteParaEquipos(
+  groupId: string,
+  teams: Array<{ teamKey: string; members: Array<{ id: string; displayName: string; isLeader: boolean }> }>,
+) {
+  const { estado } = await leerEstado(groupId);
+  const out: Record<string, { days: string[]; reports: Record<string, ResumenReporteDia> }> = {};
+  for (const team of teams) {
+    const raw = reporteDe(estado, team.teamKey, team.members, new Map()) as Record<
+      string,
+      {
+        commitsNote: string;
+        members: Array<{
+          id: string;
+          displayName: string;
+          isLeader: boolean;
+          doing: string;
+          observation: string;
+          teacherNote: string;
+        }>;
+      }
+    >;
+    const reports: Record<string, ResumenReporteDia> = {};
+    for (const day of DIAS) {
+      const dia = raw[day];
+      reports[day] = {
+        commitsNote: dia?.commitsNote ?? "",
+        members: (dia?.members ?? []).map((member) => ({
+          id: member.id,
+          displayName: member.displayName,
+          isLeader: member.isLeader,
+          doing: member.doing,
+          observation: member.observation,
+          teacherNote: member.teacherNote,
+        })),
+      };
+    }
+    out[team.teamKey] = { days: [...DIAS], reports };
+  }
+  return out;
+}
+
 async function vistaDePrueba(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
