@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       workbox: {
-        cacheId: "simeval-20261202-sin-exento",
+        cacheId: "simeval-20261202-proy-provisional",
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

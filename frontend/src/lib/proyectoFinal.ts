@@ -51,7 +51,7 @@ export type ProyectoFinalReporte = {
 };
 
 export const PROYECTO_FINAL_CRITERIOS =
-  "La calificación 0–8 considera toda la actividad de cada integrante desde que se publicó el repositorio en GitHub y las anotaciones diarias del REPORTE PROYECTO.";
+  "La calificación 0–8 considera commits desde que se publicó el repo, si atendieron las asignaciones del REPORTE PROYECTO y las notas negativas del líder/docente.";
 
 export function formatoHoraProyectoFinal(at: number | string) {
   return new Date(at).toLocaleString("es-MX", {

@@ -1834,7 +1834,7 @@ export async function saveProyectoFinalLink(url: string) {
 export type ProyectoFinalTeacher = {
   groupCode: string;
   maxPoints: number;
-  criteria?: { github: string; reporte: string };
+  criteria?: { github: string; reporte: string; publish?: string };
   teams: Array<{
     teamKey: string;
     teamName: string;
@@ -1843,9 +1843,19 @@ export type ProyectoFinalTeacher = {
     link: string | null;
     reviewsClosed: boolean;
     reviews: import("./proyectoFinal").ProyectoFinalReview[];
-    members: Array<{ id: string; displayName: string; isLeader: boolean; score: number | null }>;
+    members: Array<{
+      id: string;
+      displayName: string;
+      isLeader: boolean;
+      score: number | null;
+      scoreReasons?: string[];
+    }>;
     commitSnapshot: import("./proyectoFinal").ProyectoFinalCommitSnapshot | null;
     reporte: import("./proyectoFinal").ProyectoFinalReporte;
+    repoNotes?: {
+      notes: Array<{ id: string; label: string; studentId: string | null; points: number }>;
+      leaderNotes: Array<{ id: string; label: string; studentId: string; studentName: string }>;
+    };
   }>;
 };
 
@@ -1890,6 +1900,17 @@ export async function closeProyectoFinalReviews(groupId: string, payload: { team
     payload,
   );
   return data.reviewsClosed;
+}
+
+export async function suggestProyectoFinalScores(groupId: string, teamKey: string) {
+  const { data } = await api.post<{
+    ok: true;
+    published: false;
+    scores: Record<string, number>;
+    reasons: Record<string, string[]>;
+    commitSnapshot: import("./proyectoFinal").ProyectoFinalCommitSnapshot | null;
+  }>(`/teacher/groups/${groupId}/proyecto-final/suggest`, { teamKey });
+  return data;
 }
 
 export async function fetchTeacherTkinterGit(groupId: string) {

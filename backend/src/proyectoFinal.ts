@@ -4,7 +4,8 @@ import { prisma } from "./prisma.js";
 import { todayClassDayDate } from "./classDayService.js";
 import { requireAuth, requireStudent, requireTeacher, type AuthedRequest } from "./middleware.js";
 import { getPreviewViewGroup, isPreviewControlNumber, requireNotPreviewStudent } from "./previewStudent.js";
-import { resumenReporteParaEquipos } from "./reporteProyecto.js";
+import { resumenReporteParaEquipos, type ResumenReporteDia } from "./reporteProyecto.js";
+import { notasRepoParaEquipos } from "./repoProyecto.js";
 
 const PUNTOS = 8;
 const TITLE = "Proyecto Final";
@@ -50,11 +51,20 @@ type Estado = {
   links: Record<string, string>;
   reviews: Record<string, Review[]>;
   scores: Record<string, Record<string, number>>;
+  scoreReasons: Record<string, Record<string, string[]>>;
   reviewsClosed: Record<string, boolean>;
   commitSnapshots: Record<string, CommitSnapshot>;
 };
 
-const EMPTY: Estado = { v: 1, links: {}, reviews: {}, scores: {}, reviewsClosed: {}, commitSnapshots: {} };
+const EMPTY: Estado = {
+  v: 1,
+  links: {},
+  reviews: {},
+  scores: {},
+  scoreReasons: {},
+  reviewsClosed: {},
+  commitSnapshots: {},
+};
 
 const memoryCache = new Map<string, { at: number; snapshot: CommitSnapshot }>();
 
@@ -64,21 +74,37 @@ function clip(value: unknown, max: number) {
 
 function estadoDe(body: string): Estado {
   const idx = body.indexOf(MARK);
-  if (idx < 0) return { ...EMPTY, links: {}, reviews: {}, scores: {}, reviewsClosed: {}, commitSnapshots: {} };
+  if (idx < 0) return { ...EMPTY };
   try {
     const parsed = JSON.parse(body.slice(idx + MARK.length).trim()) as Partial<Estado>;
-    if (parsed?.v !== 1) return { ...EMPTY, links: {}, reviews: {}, scores: {}, reviewsClosed: {}, commitSnapshots: {} };
+    if (parsed?.v !== 1) return { ...EMPTY };
     return {
       v: 1,
       links: parsed.links && typeof parsed.links === "object" ? parsed.links : {},
       reviews: reviewsDe(parsed.reviews),
       scores: scoresDe(parsed.scores),
+      scoreReasons: reasonsDe(parsed.scoreReasons),
       reviewsClosed: closedDe(parsed.reviewsClosed),
       commitSnapshots: snapshotsDe(parsed.commitSnapshots),
     };
   } catch {
-    return { ...EMPTY, links: {}, reviews: {}, scores: {}, reviewsClosed: {}, commitSnapshots: {} };
+    return { ...EMPTY };
   }
+}
+
+function reasonsDe(raw: unknown): Record<string, Record<string, string[]>> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, Record<string, string[]>> = {};
+  for (const [teamKey, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") continue;
+    const reasons: Record<string, string[]> = {};
+    for (const [studentId, list] of Object.entries(value as Record<string, unknown>)) {
+      if (!Array.isArray(list)) continue;
+      reasons[studentId] = list.map((item) => clip(item, 180)).filter(Boolean).slice(0, 12);
+    }
+    out[teamKey] = reasons;
+  }
+  return out;
 }
 
 function reviewsDe(raw: unknown): Record<string, Review[]> {
@@ -438,8 +464,111 @@ async function leerEstado(groupId: string) {
     anuncio,
     estado: anuncio
       ? estadoDe(anuncio.body)
-      : { ...EMPTY, links: {}, reviews: {}, scores: {}, reviewsClosed: {}, commitSnapshots: {} },
+      : { ...EMPTY },
   };
+}
+
+function redondearMedia(value: number) {
+  return Math.max(0, Math.min(PUNTOS, Math.round(value * 2) / 2));
+}
+
+function sugerirNotasEquipo(input: {
+  members: Array<{ id: string; displayName: string; isLeader: boolean }>;
+  snapshot: CommitSnapshot | null;
+  reporte: { days: string[]; reports: Record<string, ResumenReporteDia> };
+  leaderNotes: Array<{ studentId: string; label: string }>;
+  teacherNotes: Array<{ studentId: string | null; label: string; points: number }>;
+}) {
+  const commitByStudent = new Map<string, number>();
+  for (const author of input.snapshot?.status === "ok" ? input.snapshot.authors : []) {
+    if (!author.matchedStudentId) continue;
+    commitByStudent.set(
+      author.matchedStudentId,
+      (commitByStudent.get(author.matchedStudentId) ?? 0) + author.commits,
+    );
+  }
+  const maxCommits = Math.max(1, ...input.members.map((member) => commitByStudent.get(member.id) ?? 0));
+  const dayIds = input.reporte.days.length
+    ? input.reporte.days
+    : Object.keys(input.reporte.reports);
+  const dayCount = Math.max(1, dayIds.length);
+  const scores: Record<string, number> = {};
+  const reasons: Record<string, string[]> = {};
+
+  for (const member of input.members) {
+    const why: string[] = [];
+    const commits = commitByStudent.get(member.id) ?? 0;
+    let commitPts = 0;
+    if (!input.snapshot || input.snapshot.status !== "ok") {
+      commitPts = 2;
+      why.push("Sin análisis de commits todavía: se usó una base media hasta que analices el repo.");
+    } else if (commits <= 0) {
+      commitPts = 0;
+      why.push("Sin commits emparejados en GitHub (−4.5 de aporte en código).");
+    } else {
+      commitPts = 1.5 + 3 * (commits / maxCommits);
+      why.push(`Commits en GitHub: ${commits} (aporte relativo en el equipo).`);
+    }
+
+    let daysWithDoing = 0;
+    let daysWithObs = 0;
+    let daysWithTeacherNote = 0;
+    for (const dayId of dayIds) {
+      const row = input.reporte.reports[dayId]?.members.find((item) => item.id === member.id);
+      if (row?.doing.trim()) daysWithDoing += 1;
+      if (row?.observation.trim()) daysWithObs += 1;
+      if (row?.teacherNote.trim()) daysWithTeacherNote += 1;
+    }
+    const reportePts = 2.5 * (daysWithDoing / dayCount);
+    why.push(
+      daysWithDoing > 0
+        ? `Asignaciones del reporte atendidas: ${daysWithDoing}/${dayCount} días con actividad.`
+        : "En el REPORTE PROYECTO no aparece actividad asignada/atendida.",
+    );
+
+    const leaderHits = input.leaderNotes.filter((note) => note.studentId === member.id);
+    const penaltyLeader = Math.min(2.5, leaderHits.length * 0.75);
+    if (leaderHits.length) {
+      why.push(
+        `Notas negativas del líder (${leaderHits.length}): ${leaderHits
+          .slice(0, 3)
+          .map((note) => note.label)
+          .join("; ")}${leaderHits.length > 3 ? "…" : ""}.`,
+      );
+    }
+
+    const teacherHits = input.teacherNotes.filter((note) => note.studentId === member.id);
+    const penaltyTeacher = Math.min(2, teacherHits.length * 0.75);
+    if (teacherHits.length) {
+      why.push(
+        `Notas del docente en el repositorio (${teacherHits.length}): ${teacherHits
+          .slice(0, 3)
+          .map((note) => note.label)
+          .join("; ")}${teacherHits.length > 3 ? "…" : ""}.`,
+      );
+    }
+
+    const penaltyReporteTeacher = Math.min(1.5, daysWithTeacherNote * 0.5);
+    if (daysWithTeacherNote) {
+      why.push(`Anotaciones tuyas en el reporte: ${daysWithTeacherNote} día(s).`);
+    }
+    const penaltyObs = Math.min(1.5, daysWithObs * 0.4);
+    if (daysWithObs) {
+      why.push(`Observaciones del líder en el reporte: ${daysWithObs} día(s).`);
+    }
+
+    let raw = commitPts + reportePts - penaltyLeader - penaltyTeacher - penaltyReporteTeacher - penaltyObs;
+    if (member.isLeader) {
+      raw += 0.5;
+      why.push("Ajuste de líder (+0.5) por coordinación del equipo.");
+    }
+    const points = redondearMedia(raw);
+    why.push(`Provisional sugerida: ${points} / ${PUNTOS}.`);
+    scores[member.id] = points;
+    reasons[member.id] = why;
+  }
+
+  return { scores, reasons };
 }
 
 async function guardarEstado(groupId: string, estado: Estado, anuncioId?: string) {
@@ -557,6 +686,27 @@ async function aplicarPuntos(groupId: string, teamKey: string, estado: Estado, s
   }
 }
 
+async function retirarPuntos(groupId: string, teamKey: string) {
+  const teamId = teamKey.startsWith("project:") ? teamKey.slice("project:".length) : "";
+  const [team, activity] = await Promise.all([
+    prisma.projectTeam.findFirst({
+      where: { id: teamId, groupId },
+      select: { members: { select: { studentId: true } } },
+    }),
+    prisma.activity.findFirst({
+      where: { groupId, title: TITLE, archivedAt: null },
+      select: { id: true },
+    }),
+  ]);
+  if (!team || !activity) return;
+  await prisma.grade.deleteMany({
+    where: {
+      activityId: activity.id,
+      studentId: { in: team.members.map((member) => member.studentId) },
+    },
+  });
+}
+
 async function vistaDePrueba(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -619,6 +769,7 @@ proyectoFinalTeacherRouter.get("/groups/:groupId/proyecto-final", async (req: Au
         displayName: item.student.displayName,
         isLeader: item.student.id === team.leaderId,
         score: estado.scores[teamKey]?.[item.student.id] ?? null,
+        scoreReasons: estado.scoreReasons[teamKey]?.[item.student.id] ?? [],
       }));
     return {
       teamKey,
@@ -632,27 +783,36 @@ proyectoFinalTeacherRouter.get("/groups/:groupId/proyecto-final", async (req: Au
       commitSnapshot: estado.commitSnapshots[teamKey] ?? null,
     };
   });
-  const reportes = await resumenReporteParaEquipos(
-    groupId,
-    teamRows.map((team) => ({
-      teamKey: team.teamKey,
-      members: team.members.map((member) => ({
-        id: member.id,
-        displayName: member.displayName,
-        isLeader: member.isLeader,
+  const [reportes, repoNotas] = await Promise.all([
+    resumenReporteParaEquipos(
+      groupId,
+      teamRows.map((team) => ({
+        teamKey: team.teamKey,
+        members: team.members.map((member) => ({
+          id: member.id,
+          displayName: member.displayName,
+          isLeader: member.isLeader,
+        })),
       })),
-    })),
-  );
+    ),
+    notasRepoParaEquipos(
+      groupId,
+      teamRows.map((team) => team.teamKey),
+    ),
+  ]);
   return res.json({
     groupCode: group.code,
     maxPoints: PUNTOS,
     criteria: {
       github: "Toda la actividad pública de cada integrante desde que se publicó el repositorio en GitHub.",
       reporte: "Las anotaciones diarias del REPORTE PROYECTO (qué hizo cada quien, observaciones y notas del docente).",
+      publish:
+        "Las calificaciones provisionales solo las ves tú. Al cerrar revisiones se publican a los alumnos (máximo 8).",
     },
     teams: teamRows.map((team) => ({
       ...team,
       reporte: reportes[team.teamKey] ?? { days: [], reports: {} },
+      repoNotes: repoNotas[team.teamKey] ?? { notes: [], leaderNotes: [] },
     })),
   });
 });
@@ -777,8 +937,78 @@ proyectoFinalTeacherRouter.post("/groups/:groupId/proyecto-final/scores", async 
   }
   estado.scores[body.data.teamKey] = next;
   await guardarEstado(groupId, estado, anuncio?.id);
-  await aplicarPuntos(groupId, body.data.teamKey, estado, touched);
-  return res.json({ ok: true, scores: next });
+  // Provisionales: no se publican a Grade hasta cerrar revisiones.
+  return res.json({ ok: true, scores: next, published: false });
+});
+
+proyectoFinalTeacherRouter.post("/groups/:groupId/proyecto-final/suggest", async (req: AuthedRequest, res) => {
+  const groupId = String(req.params.groupId);
+  const body = z.object({ teamKey: z.string().min(1) }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "invalid_body", message: "Elige el equipo." });
+  const group = await prisma.classGroup.findFirst({
+    where: { id: groupId, teacherId: req.auth!.userId },
+    select: { id: true },
+  });
+  if (!group) return res.status(404).json({ error: "group_not_found" });
+  const teamId = body.data.teamKey.startsWith("project:") ? body.data.teamKey.slice("project:".length) : "";
+  const team = await prisma.projectTeam.findFirst({
+    where: { id: teamId, groupId },
+    select: {
+      id: true,
+      leaderId: true,
+      members: { select: { student: { select: { id: true, displayName: true } } } },
+    },
+  });
+  if (!team) return res.status(400).json({ error: "invalid_body", message: "Ese equipo no existe." });
+  const { anuncio, estado } = await leerEstado(groupId);
+  if (estado.reviewsClosed[body.data.teamKey]) {
+    return res.status(403).json({
+      error: "reviews_closed",
+      message: "Las revisiones ya están cerradas. Reábreas para recalcular provisionales.",
+    });
+  }
+  const members = [...team.members]
+    .sort((a, b) => {
+      if (a.student.id === team.leaderId) return -1;
+      if (b.student.id === team.leaderId) return 1;
+      return a.student.displayName.localeCompare(b.student.displayName, "es");
+    })
+    .map((item) => ({
+      id: item.student.id,
+      displayName: item.student.displayName,
+      isLeader: item.student.id === team.leaderId,
+    }));
+
+  let snapshot = estado.commitSnapshots[body.data.teamKey] ?? null;
+  const link = estado.links[body.data.teamKey];
+  if ((!snapshot || snapshot.status !== "ok") && link) {
+    snapshot = await analizarCommits(link, members);
+    estado.commitSnapshots[body.data.teamKey] = snapshot;
+  }
+
+  const [reportes, repoNotas] = await Promise.all([
+    resumenReporteParaEquipos(groupId, [{ teamKey: body.data.teamKey, members }]),
+    notasRepoParaEquipos(groupId, [body.data.teamKey]),
+  ]);
+  const reporte = reportes[body.data.teamKey] ?? { days: [], reports: {} };
+  const notas = repoNotas[body.data.teamKey] ?? { notes: [], leaderNotes: [] };
+  const suggested = sugerirNotasEquipo({
+    members,
+    snapshot,
+    reporte,
+    leaderNotes: notas.leaderNotes,
+    teacherNotes: notas.notes,
+  });
+  estado.scores[body.data.teamKey] = suggested.scores;
+  estado.scoreReasons[body.data.teamKey] = suggested.reasons;
+  await guardarEstado(groupId, estado, anuncio?.id);
+  return res.json({
+    ok: true,
+    published: false,
+    commitSnapshot: snapshot,
+    scores: suggested.scores,
+    reasons: suggested.reasons,
+  });
 });
 
 proyectoFinalTeacherRouter.post("/groups/:groupId/proyecto-final/close", async (req: AuthedRequest, res) => {
@@ -805,6 +1035,7 @@ proyectoFinalTeacherRouter.post("/groups/:groupId/proyecto-final/close", async (
   estado.reviewsClosed[body.data.teamKey] = body.data.closed;
   await guardarEstado(groupId, estado, anuncio?.id);
   if (body.data.closed) await aplicarPuntos(groupId, body.data.teamKey, estado);
+  else await retirarPuntos(groupId, body.data.teamKey);
   return res.json({ ok: true, reviewsClosed: body.data.closed });
 });
 
@@ -835,10 +1066,13 @@ export function registerStudentProyectoFinalRoutes(app: import("express").Expres
       hasLeader: Boolean(team.leaderId),
       link: estado.links[team.teamKey] ?? null,
       reviewsClosed: Boolean(estado.reviewsClosed[team.teamKey]),
-      myScore: estado.scores[team.teamKey]?.[req.auth!.userId] ?? null,
+      myScore: estado.reviewsClosed[team.teamKey]
+        ? estado.scores[team.teamKey]?.[req.auth!.userId] ?? null
+        : null,
       members: team.members,
       reviews,
-      scores: team.isLeader ? estado.scores[team.teamKey] ?? {} : {},
+      scores:
+        team.isLeader && estado.reviewsClosed[team.teamKey] ? estado.scores[team.teamKey] ?? {} : {},
       commitSnapshot: null,
       maxPoints: PUNTOS,
       criteria: {

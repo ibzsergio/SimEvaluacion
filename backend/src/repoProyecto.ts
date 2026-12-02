@@ -180,6 +180,19 @@ async function leerEstado(groupId: string) {
   return { anuncio, estado: anuncio ? estadoDe(anuncio.body) : { ...EMPTY, clocks: {}, links: {}, notes: {} } };
 }
 
+/** Notas del líder y del docente en Repositorio Proyecto, para calificar Proyecto Final. */
+export async function notasRepoParaEquipos(groupId: string, teamKeys: string[]) {
+  const { estado } = await leerEstado(groupId);
+  const out: Record<string, { notes: Nota[]; leaderNotes: LeaderNota[] }> = {};
+  for (const teamKey of teamKeys) {
+    out[teamKey] = {
+      notes: estado.notes[teamKey] ?? [],
+      leaderNotes: estado.leaderNotes[teamKey] ?? [],
+    };
+  }
+  return out;
+}
+
 async function guardarEstado(groupId: string, estado: Estado, anuncioId?: string) {
   const body = serializar(estado);
   if (anuncioId) {

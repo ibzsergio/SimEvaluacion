@@ -7,6 +7,7 @@ import {
   fetchTeacherProyectoFinal,
   getApiErrorMessage,
   saveProyectoFinalScores,
+  suggestProyectoFinalScores,
 } from "../lib/api";
 import {
   etiquetaSnapshot,
@@ -50,8 +51,11 @@ export default function TeacherProyectoFinalPanel({
       for (const team of teams) {
         const current = { ...(next[team.teamKey] ?? {}) };
         for (const member of team.members) {
-          if (current[member.id] == null) {
-            current[member.id] = member.score == null ? "" : String(member.score);
+          // Si el servidor ya trae provisional (p. ej. tras sugerir), sincroniza el input.
+          if (member.score != null) {
+            current[member.id] = String(member.score);
+          } else if (current[member.id] == null) {
+            current[member.id] = "";
           }
         }
         next[team.teamKey] = current;
@@ -81,6 +85,14 @@ export default function TeacherProyectoFinalPanel({
   const scoresMutation = useMutation({
     mutationFn: (payload: { teamKey: string; scores: Array<{ studentId: string; points: number }> }) =>
       saveProyectoFinalScores(selectedGroupId, payload),
+    onSuccess: () => {
+      setError("");
+      refresh();
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
+  });
+  const suggestMutation = useMutation({
+    mutationFn: (teamKey: string) => suggestProyectoFinalScores(selectedGroupId, teamKey),
     onSuccess: () => {
       setError("");
       refresh();
@@ -120,9 +132,10 @@ export default function TeacherProyectoFinalPanel({
         <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Actividad Scrum · publicada</p>
         <h2 className="mt-1 text-2xl font-bold text-white">{PROYECTO_FINAL_TITULO}</h2>
         <p className="mt-2 max-w-3xl text-sm text-slate-300">
-          Grupo {selectedGroup?.code ?? "—"}. {PROYECTO_FINAL_CRITERIOS} Analiza commits desde la publicación del repo,
-          revisa las anotaciones diarias del REPORTE PROYECTO, deja revisiones y califica de 0 a {PROYECTO_FINAL_PUNTOS}.
-          La nota se publica al guardar; al cerrar revisiones ya no se edita sin reabrir.
+          Grupo {selectedGroup?.code ?? "—"}. {PROYECTO_FINAL_CRITERIOS} Puedes pedir provisionales automáticas (commits,
+          asignaciones del reporte y notas negativas). Solo tú las ves; al{" "}
+          <span className="font-semibold text-white">cerrar revisiones</span> se publican a los alumnos (0 a{" "}
+          {PROYECTO_FINAL_PUNTOS}).
         </p>
         {error ? <p className="mt-3 text-sm text-rose-200">{error}</p> : null}
         {query.isError ? <p className="mt-3 text-sm text-rose-200">{getApiErrorMessage(query.error)}</p> : null}
@@ -173,7 +186,7 @@ export default function TeacherProyectoFinalPanel({
                   onClick={() => closeMutation.mutate({ teamKey: team.teamKey, closed: !team.reviewsClosed })}
                   className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-100 disabled:opacity-50"
                 >
-                  {team.reviewsClosed ? "Reabrir revisiones" : "Cerrar revisiones"}
+                  {team.reviewsClosed ? "Reabrir (ocultar notas a alumnos)" : "Cerrar y publicar notas a alumnos"}
                 </button>
               </div>
 
@@ -350,61 +363,86 @@ export default function TeacherProyectoFinalPanel({
 
               <div className="mt-3 rounded-xl border border-white/10 p-3">
                 <p className="text-xs font-bold uppercase tracking-widest text-slate-300">
-                  Calificación 0–{PROYECTO_FINAL_PUNTOS}
+                  Calificación provisional 0–{PROYECTO_FINAL_PUNTOS}
                 </p>
-                <ul className="mt-2 space-y-2">
+                <p className="mt-1 text-xs text-slate-400">
+                  Solo tú las ves. Los alumnos las ven al cerrar revisiones.
+                </p>
+                <ul className="mt-2 space-y-3">
                   {team.members.map((member) => (
-                    <li key={member.id} className="flex items-center justify-between gap-2 text-sm text-slate-100">
-                      <span>
-                        {member.displayName}
-                        {member.isLeader ? " · líder" : ""}
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={PROYECTO_FINAL_PUNTOS}
-                        step={0.5}
-                        disabled={team.reviewsClosed || scoresMutation.isPending}
-                        value={draft[member.id] ?? ""}
-                        onChange={(event) =>
-                          setScoreDraft((prev) => ({
-                            ...prev,
-                            [team.teamKey]: { ...(prev[team.teamKey] ?? {}), [member.id]: event.target.value },
-                          }))
-                        }
-                        className="w-20 rounded-lg border border-white/15 bg-slate-950/70 px-2 py-1 text-right text-sm text-white disabled:opacity-50"
-                      />
+                    <li key={member.id} className="rounded-lg border border-white/10 bg-slate-950/30 p-2 text-sm text-slate-100">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>
+                          {member.displayName}
+                          {member.isLeader ? " · líder" : ""}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={PROYECTO_FINAL_PUNTOS}
+                          step={0.5}
+                          disabled={team.reviewsClosed || scoresMutation.isPending || suggestMutation.isPending}
+                          value={draft[member.id] ?? ""}
+                          onChange={(event) =>
+                            setScoreDraft((prev) => ({
+                              ...prev,
+                              [team.teamKey]: { ...(prev[team.teamKey] ?? {}), [member.id]: event.target.value },
+                            }))
+                          }
+                          className="w-20 rounded-lg border border-white/15 bg-slate-950/70 px-2 py-1 text-right text-sm text-white disabled:opacity-50"
+                        />
+                      </div>
+                      {(member.scoreReasons ?? []).length > 0 ? (
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-slate-400">
+                          {member.scoreReasons!.map((reason) => (
+                            <li key={reason}>{reason}</li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
                 {!team.reviewsClosed ? (
-                  <button
-                    type="button"
-                    disabled={scoresMutation.isPending}
-                    onClick={() => {
-                      const scores = team.members
-                        .map((member) => {
-                          const raw = Number(draft[member.id]);
-                          if (!Number.isFinite(raw)) return null;
-                          return {
-                            studentId: member.id,
-                            points: Math.max(0, Math.min(PROYECTO_FINAL_PUNTOS, raw)),
-                          };
-                        })
-                        .filter((row): row is { studentId: string; points: number } => row != null);
-                      if (!scores.length) {
-                        setError("Escribe al menos una calificación de 0 a 8.");
-                        return;
-                      }
-                      scoresMutation.mutate({ teamKey: team.teamKey, scores });
-                    }}
-                    className="mt-2 rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
-                  >
-                    Guardar calificaciones
-                  </button>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={suggestMutation.isPending || !team.link}
+                      onClick={() => suggestMutation.mutate(team.teamKey)}
+                      className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50"
+                    >
+                      {suggestMutation.isPending ? "Calculando..." : "Calcular provisionales"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={scoresMutation.isPending}
+                      onClick={() => {
+                        const scores = team.members
+                          .map((member) => {
+                            const raw = Number(draft[member.id]);
+                            if (!Number.isFinite(raw)) return null;
+                            return {
+                              studentId: member.id,
+                              points: Math.max(0, Math.min(PROYECTO_FINAL_PUNTOS, raw)),
+                            };
+                          })
+                          .filter((row): row is { studentId: string; points: number } => row != null);
+                        if (!scores.length) {
+                          setError("Escribe al menos una calificación de 0 a 8.");
+                          return;
+                        }
+                        scoresMutation.mutate({ teamKey: team.teamKey, scores });
+                      }}
+                      className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                    >
+                      Guardar provisionales (solo yo)
+                    </button>
+                  </div>
                 ) : (
-                  <p className="mt-2 text-sm text-amber-100">Reabre para cambiar las notas.</p>
+                  <p className="mt-2 text-sm text-amber-100">Publicadas. Reabre para cambiar las notas.</p>
                 )}
+                {!team.link ? (
+                  <p className="mt-2 text-xs text-amber-100">Necesitas la liga de GitHub para calcular provisionales.</p>
+                ) : null}
               </div>
             </li>
           );

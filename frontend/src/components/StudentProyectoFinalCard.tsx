@@ -65,9 +65,11 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
               </span>
             </p>
             {data.reviewsClosed ? (
-              <p className="mt-1 text-sm text-amber-100">Las revisiones de este equipo ya están cerradas.</p>
+              <p className="mt-1 text-sm text-amber-100">Las revisiones de este equipo ya están cerradas y la nota quedó publicada.</p>
             ) : (
-              <p className="mt-1 text-sm text-slate-400">La nota es provisional mientras el docente sigue revisando.</p>
+              <p className="mt-1 text-sm text-slate-400">
+                El docente aún revisa. La calificación del proyecto se publica cuando cierre las revisiones.
+              </p>
             )}
           </div>
 
