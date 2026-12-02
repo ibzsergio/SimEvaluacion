@@ -1803,6 +1803,92 @@ export async function publishGlosarioGrade(groupId: string, teamKey: string) {
   await api.post(`/teacher/groups/${groupId}/glosario/grades`, { teamKey });
 }
 
+export type ProyectoFinalStudent = {
+  preview?: boolean;
+  groupCode: string;
+  teamKey: string;
+  teamName: string;
+  isLeader: boolean;
+  hasLeader: boolean;
+  link: string | null;
+  reviewsClosed: boolean;
+  myScore: number | null;
+  members: Array<{ id: string; displayName: string; isLeader: boolean }>;
+  reviews: import("./proyectoFinal").ProyectoFinalReview[];
+  scores: Record<string, number>;
+  commitSnapshot: import("./proyectoFinal").ProyectoFinalCommitSnapshot | null;
+  maxPoints: number;
+};
+
+export async function fetchStudentProyectoFinal() {
+  const { data } = await api.get<ProyectoFinalStudent>("/student/proyecto-final");
+  return data;
+}
+
+export async function saveProyectoFinalLink(url: string) {
+  const { data } = await api.post<{ link: string }>("/student/proyecto-final/repo", { url });
+  return data.link;
+}
+
+export type ProyectoFinalTeacher = {
+  groupCode: string;
+  maxPoints: number;
+  teams: Array<{
+    teamKey: string;
+    teamName: string;
+    leaderId: string | null;
+    leaderName: string | null;
+    link: string | null;
+    reviewsClosed: boolean;
+    reviews: import("./proyectoFinal").ProyectoFinalReview[];
+    members: Array<{ id: string; displayName: string; isLeader: boolean; score: number | null }>;
+    commitSnapshot: import("./proyectoFinal").ProyectoFinalCommitSnapshot | null;
+  }>;
+};
+
+export async function fetchTeacherProyectoFinal(groupId: string) {
+  const { data } = await api.get<ProyectoFinalTeacher>(`/teacher/groups/${groupId}/proyecto-final`);
+  return data;
+}
+
+export async function analyzeProyectoFinalCommits(groupId: string, teamKey: string) {
+  const { data } = await api.post<{
+    ok: true;
+    commitSnapshot: import("./proyectoFinal").ProyectoFinalCommitSnapshot;
+  }>(`/teacher/groups/${groupId}/proyecto-final/analyze`, { teamKey });
+  return data.commitSnapshot;
+}
+
+export async function addProyectoFinalReview(
+  groupId: string,
+  payload: { teamKey: string; text: string; studentId?: string | null },
+) {
+  const { data } = await api.post<{ ok: true; review: import("./proyectoFinal").ProyectoFinalReview }>(
+    `/teacher/groups/${groupId}/proyecto-final/review`,
+    payload,
+  );
+  return data.review;
+}
+
+export async function saveProyectoFinalScores(
+  groupId: string,
+  payload: { teamKey: string; scores: Array<{ studentId: string; points: number }> },
+) {
+  const { data } = await api.post<{ ok: true; scores: Record<string, number> }>(
+    `/teacher/groups/${groupId}/proyecto-final/scores`,
+    payload,
+  );
+  return data.scores;
+}
+
+export async function closeProyectoFinalReviews(groupId: string, payload: { teamKey: string; closed: boolean }) {
+  const { data } = await api.post<{ ok: true; reviewsClosed: boolean }>(
+    `/teacher/groups/${groupId}/proyecto-final/close`,
+    payload,
+  );
+  return data.reviewsClosed;
+}
+
 export async function fetchTeacherTkinterGit(groupId: string) {
   const { data } = await api.get<import("./tkinterGit").TkinterGitResponse>(`/teacher/groups/${groupId}/tkinter-git`);
   return data;

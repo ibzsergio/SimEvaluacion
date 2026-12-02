@@ -1,0 +1,346 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import {
+  addProyectoFinalReview,
+  analyzeProyectoFinalCommits,
+  closeProyectoFinalReviews,
+  fetchTeacherProyectoFinal,
+  getApiErrorMessage,
+  saveProyectoFinalScores,
+} from "../lib/api";
+import {
+  etiquetaSnapshot,
+  formatoHoraProyectoFinal,
+  PROYECTO_FINAL_PUNTOS,
+  PROYECTO_FINAL_TITULO,
+} from "../lib/proyectoFinal";
+import type { ClassGroup } from "../lib/types";
+
+export default function TeacherProyectoFinalPanel({
+  groups,
+  selectedGroupId,
+  onSelectGroup,
+  hideGroupPicker = false,
+}: {
+  groups: ClassGroup[];
+  selectedGroupId: string;
+  onSelectGroup: (id: string) => void;
+  hideGroupPicker?: boolean;
+}) {
+  const qc = useQueryClient();
+  const [error, setError] = useState("");
+  const [reviewText, setReviewText] = useState<Record<string, string>>({});
+  const [reviewStudent, setReviewStudent] = useState<Record<string, string>>({});
+  const [scoreDraft, setScoreDraft] = useState<Record<string, Record<string, string>>>({});
+  const selectedGroup = groups.find((group) => group.id === selectedGroupId);
+  const query = useQuery({
+    queryKey: ["proyecto-final", selectedGroupId],
+    queryFn: () => fetchTeacherProyectoFinal(selectedGroupId),
+    enabled: !!selectedGroupId,
+    refetchInterval: 20_000,
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["proyecto-final", selectedGroupId] });
+
+  useEffect(() => {
+    const teams = query.data?.teams ?? [];
+    setScoreDraft((prev) => {
+      const next = { ...prev };
+      for (const team of teams) {
+        const current = { ...(next[team.teamKey] ?? {}) };
+        for (const member of team.members) {
+          if (current[member.id] == null) {
+            current[member.id] = member.score == null ? "" : String(member.score);
+          }
+        }
+        next[team.teamKey] = current;
+      }
+      return next;
+    });
+  }, [query.data?.teams]);
+
+  const analyzeMutation = useMutation({
+    mutationFn: (teamKey: string) => analyzeProyectoFinalCommits(selectedGroupId, teamKey),
+    onSuccess: () => {
+      setError("");
+      refresh();
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
+  });
+  const reviewMutation = useMutation({
+    mutationFn: (payload: { teamKey: string; text: string; studentId?: string | null }) =>
+      addProyectoFinalReview(selectedGroupId, payload),
+    onSuccess: (_data, variables) => {
+      setError("");
+      setReviewText((prev) => ({ ...prev, [variables.teamKey]: "" }));
+      refresh();
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
+  });
+  const scoresMutation = useMutation({
+    mutationFn: (payload: { teamKey: string; scores: Array<{ studentId: string; points: number }> }) =>
+      saveProyectoFinalScores(selectedGroupId, payload),
+    onSuccess: () => {
+      setError("");
+      refresh();
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
+  });
+  const closeMutation = useMutation({
+    mutationFn: (payload: { teamKey: string; closed: boolean }) => closeProyectoFinalReviews(selectedGroupId, payload),
+    onSuccess: () => {
+      setError("");
+      refresh();
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
+  });
+
+  return (
+    <div>
+      {hideGroupPicker ? null : (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {groups.map((group) => (
+            <button
+              key={group.id}
+              type="button"
+              onClick={() => onSelectGroup(group.id)}
+              className={`rounded-xl border px-4 py-2 text-sm font-semibold ${
+                group.id === selectedGroupId
+                  ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-100"
+                  : "border-white/10 bg-white/5 text-slate-300"
+              }`}
+            >
+              Grupo {group.code}
+            </button>
+          ))}
+        </div>
+      )}
+      <section className="glass mb-6 p-4 sm:p-6">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Actividad Scrum · publicada</p>
+        <h2 className="mt-1 text-2xl font-bold text-white">{PROYECTO_FINAL_TITULO}</h2>
+        <p className="mt-2 max-w-3xl text-sm text-slate-300">
+          Grupo {selectedGroup?.code ?? "—"}. El líder deja la liga pública de GitHub. Analizas commits por autor,
+          dejas revisiones y calificas de 0 a {PROYECTO_FINAL_PUNTOS}. La nota se publica al guardar; al cerrar revisiones
+          ya no se edita sin reabrir.
+        </p>
+        {error ? <p className="mt-3 text-sm text-rose-200">{error}</p> : null}
+        {query.isError ? <p className="mt-3 text-sm text-rose-200">{getApiErrorMessage(query.error)}</p> : null}
+      </section>
+      {query.isLoading ? <p className="text-sm text-slate-400">Cargando equipos...</p> : null}
+      <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+        {(query.data?.teams ?? []).map((team) => {
+          const snapshot = team.commitSnapshot;
+          const draft = scoreDraft[team.teamKey] ?? {};
+          return (
+            <li key={team.teamKey} className="glass p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-lg font-bold text-white">{team.teamName}</p>
+                  <p className="text-sm text-slate-300">{team.leaderName ? `Líder: ${team.leaderName}` : "Sin líder"}</p>
+                </div>
+                <span
+                  className={`rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wide ${
+                    team.reviewsClosed
+                      ? "border-amber-400/40 bg-amber-500/15 text-amber-100"
+                      : "border-emerald-400/40 bg-emerald-500/15 text-emerald-100"
+                  }`}
+                >
+                  {team.reviewsClosed ? "Cerrada" : "Abierta"}
+                </span>
+              </div>
+
+              {team.link ? (
+                <a href={team.link} target="_blank" rel="noreferrer" className="mt-2 block text-sm text-sky-200 underline">
+                  {team.link}
+                </a>
+              ) : (
+                <p className="mt-2 text-sm text-amber-100">Sin liga. Avisa al líder.</p>
+              )}
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!team.link || analyzeMutation.isPending}
+                  onClick={() => analyzeMutation.mutate(team.teamKey)}
+                  className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50"
+                >
+                  {analyzeMutation.isPending ? "Analizando..." : "Analizar commits"}
+                </button>
+                <button
+                  type="button"
+                  disabled={closeMutation.isPending}
+                  onClick={() => closeMutation.mutate({ teamKey: team.teamKey, closed: !team.reviewsClosed })}
+                  className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-100 disabled:opacity-50"
+                >
+                  {team.reviewsClosed ? "Reabrir revisiones" : "Cerrar revisiones"}
+                </button>
+              </div>
+
+              {snapshot ? (
+                <div
+                  className={`mt-3 rounded-xl border p-3 ${
+                    snapshot.status === "ok"
+                      ? "border-emerald-300/30 bg-emerald-500/10"
+                      : "border-rose-300/40 bg-rose-500/15"
+                  }`}
+                >
+                  <p className="text-xs font-bold uppercase tracking-widest text-slate-200">
+                    {etiquetaSnapshot(snapshot.status)}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-100">{snapshot.message}</p>
+                  {snapshot.status === "ok" ? (
+                    <>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {snapshot.fullName ?? "repo"} · {snapshot.totalCommits} commits leídos
+                        {snapshot.fetchedAt ? ` · ${formatoHoraProyectoFinal(snapshot.fetchedAt)}` : ""}
+                      </p>
+                      <ul className="mt-2 space-y-1 text-sm text-slate-100">
+                        {snapshot.authors.map((author) => (
+                          <li key={`${author.name}-${author.login ?? ""}-${author.email ?? ""}`} className="flex flex-wrap justify-between gap-2">
+                            <span>
+                              <span className="font-semibold">{author.name}</span>
+                              {author.login ? ` (@${author.login})` : ""}
+                              {" · "}
+                              {author.matchedStudentName ?? "sin emparejar"}
+                            </span>
+                            <span className="text-slate-300">
+                              {author.commits} commits
+                              {author.lastCommitAt ? ` · ${formatoHoraProyectoFinal(author.lastCommitAt)}` : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : snapshot.status === "private" ? (
+                    <p className="mt-2 text-sm font-semibold text-rose-50">
+                      El repositorio no es público. Avisa al líder para que lo haga público.
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-slate-400">Todavía no has analizado commits de este equipo.</p>
+              )}
+
+              <div className="mt-3 rounded-xl border border-white/10 p-3">
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-300">Revisiones</p>
+                {(team.reviews ?? []).length > 0 ? (
+                  <ul className="mt-2 space-y-1 text-sm text-slate-100">
+                    {team.reviews.map((review) => (
+                      <li key={review.id}>
+                        <span className="text-slate-400">
+                          {review.at ? formatoHoraProyectoFinal(review.at) : ""}
+                          {review.studentName ? ` · ${review.studentName}` : " · Equipo"}:
+                        </span>{" "}
+                        {review.text}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-400">Sin revisiones todavía.</p>
+                )}
+                {!team.reviewsClosed ? (
+                  <div className="mt-2 space-y-2">
+                    <select
+                      value={reviewStudent[team.teamKey] ?? ""}
+                      onChange={(event) =>
+                        setReviewStudent((prev) => ({ ...prev, [team.teamKey]: event.target.value }))
+                      }
+                      className="w-full rounded-lg border border-white/15 bg-slate-950/70 px-3 py-2 text-sm text-white"
+                    >
+                      <option value="">Para todo el equipo</option>
+                      {team.members.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.displayName}
+                        </option>
+                      ))}
+                    </select>
+                    <textarea
+                      value={reviewText[team.teamKey] ?? ""}
+                      onChange={(event) => setReviewText((prev) => ({ ...prev, [team.teamKey]: event.target.value }))}
+                      rows={3}
+                      maxLength={800}
+                      placeholder="Escribe la revisión..."
+                      className="w-full rounded-lg border border-white/15 bg-slate-950/70 px-3 py-2 text-sm text-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={reviewMutation.isPending || !(reviewText[team.teamKey] ?? "").trim()}
+                      onClick={() =>
+                        reviewMutation.mutate({
+                          teamKey: team.teamKey,
+                          text: (reviewText[team.teamKey] ?? "").trim(),
+                          studentId: reviewStudent[team.teamKey] || null,
+                        })
+                      }
+                      className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50"
+                    >
+                      Guardar revisión
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="mt-3 rounded-xl border border-white/10 p-3">
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-300">
+                  Calificación 0–{PROYECTO_FINAL_PUNTOS}
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {team.members.map((member) => (
+                    <li key={member.id} className="flex items-center justify-between gap-2 text-sm text-slate-100">
+                      <span>
+                        {member.displayName}
+                        {member.isLeader ? " · líder" : ""}
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={PROYECTO_FINAL_PUNTOS}
+                        step={0.5}
+                        disabled={team.reviewsClosed || scoresMutation.isPending}
+                        value={draft[member.id] ?? ""}
+                        onChange={(event) =>
+                          setScoreDraft((prev) => ({
+                            ...prev,
+                            [team.teamKey]: { ...(prev[team.teamKey] ?? {}), [member.id]: event.target.value },
+                          }))
+                        }
+                        className="w-20 rounded-lg border border-white/15 bg-slate-950/70 px-2 py-1 text-right text-sm text-white disabled:opacity-50"
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {!team.reviewsClosed ? (
+                  <button
+                    type="button"
+                    disabled={scoresMutation.isPending}
+                    onClick={() => {
+                      const scores = team.members
+                        .map((member) => {
+                          const raw = Number(draft[member.id]);
+                          if (!Number.isFinite(raw)) return null;
+                          return {
+                            studentId: member.id,
+                            points: Math.max(0, Math.min(PROYECTO_FINAL_PUNTOS, raw)),
+                          };
+                        })
+                        .filter((row): row is { studentId: string; points: number } => row != null);
+                      if (!scores.length) {
+                        setError("Escribe al menos una calificación de 0 a 8.");
+                        return;
+                      }
+                      scoresMutation.mutate({ teamKey: team.teamKey, scores });
+                    }}
+                    className="mt-2 rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    Guardar calificaciones
+                  </button>
+                ) : (
+                  <p className="mt-2 text-sm text-amber-100">Reabre para cambiar las notas.</p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

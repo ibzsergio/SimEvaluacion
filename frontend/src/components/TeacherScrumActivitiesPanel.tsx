@@ -13,6 +13,7 @@ import TeacherCrudPanel from "./TeacherCrudPanel";
 import TeacherSqlScrumPanel from "./TeacherSqlScrumPanel";
 import TeacherArbolNavidadPanel from "./TeacherArbolNavidadPanel";
 import TeacherReporteProyectoPanel from "./TeacherReporteProyectoPanel";
+import TeacherProyectoFinalPanel from "./TeacherProyectoFinalPanel";
 import TeacherGlosarioPanel from "./TeacherGlosarioPanel";
 import TeacherRepoProyectoPanel from "./TeacherRepoProyectoPanel";
 import TeacherTkinterGitPanel from "./TeacherTkinterGitPanel";
@@ -33,7 +34,7 @@ export default function TeacherScrumActivitiesPanel({
   onSelectGroup: (id: string) => void;
 }) {
   const [current, setCurrent] = useState<
-    "list" | "torre" | "avion" | "extra" | "interfaces" | "impro" | "maquina" | "basedatos" | "examen" | "crud" | "bd2" | "bd3" | "tkinter-git" | "repo-proyecto" | "glosario" | "reporte-proyecto" | "arbol-navidad"
+    "list" | "torre" | "avion" | "extra" | "interfaces" | "impro" | "maquina" | "basedatos" | "examen" | "crud" | "bd2" | "bd3" | "tkinter-git" | "repo-proyecto" | "glosario" | "reporte-proyecto" | "proyecto-final" | "arbol-navidad"
   >("list");
   const avionQuery = useQuery({
     queryKey: ["avion-session", selectedGroupId],
@@ -117,6 +118,13 @@ export default function TeacherScrumActivitiesPanel({
         />
       ) : current === "reporte-proyecto" ? (
         <TeacherReporteProyectoPanel
+          groups={groups}
+          selectedGroupId={selectedGroupId}
+          onSelectGroup={onSelectGroup}
+          hideGroupPicker
+        />
+      ) : current === "proyecto-final" ? (
+        <TeacherProyectoFinalPanel
           groups={groups}
           selectedGroupId={selectedGroupId}
           onSelectGroup={onSelectGroup}
@@ -257,6 +265,24 @@ export default function TeacherScrumActivitiesPanel({
               </p>
             </div>
             <span className="shrink-0 rounded-full border border-sky-400/40 bg-sky-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-sky-100">
+              Publicada
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCurrent("proyecto-final")}
+            className="glass flex w-full items-start justify-between gap-3 p-5 text-left hover:bg-white/5"
+          >
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Actividad Scrum · hoy</p>
+              <h3 className="mt-1 text-xl font-bold text-white">Proyecto Final</h3>
+              <p className="mt-1 text-sm text-slate-400">
+                El líder deja la liga pública de GitHub. Analizas commits por autor, dejas revisiones y calificas de 0 a 8
+                (provisional hasta cerrar revisiones). Grupos 301 y 302.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-100">
               Publicada
             </span>
           </button>
