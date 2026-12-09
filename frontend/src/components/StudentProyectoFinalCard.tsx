@@ -8,6 +8,7 @@ import {
   PROYECTO_FINAL_TITULO,
 } from "../lib/proyectoFinal";
 import ProjectDeliveryLockBanner from "./ProjectDeliveryLockBanner";
+import StudentScrumFold from "./StudentScrumFold";
 
 export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: string | null }) {
   const code = groupCode?.trim();
@@ -35,8 +36,8 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
   if (!visible) return null;
   const data = query.data;
 
-  return (
-    <section className="glass mb-6 border border-emerald-400/30 p-4 sm:p-6">
+  const card = (
+    <section className="glass border border-emerald-400/30 p-4 sm:p-6">
       <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-200">Actividad Scrum · equipo de proyecto</p>
       <h2 className="mt-1 text-2xl font-bold text-white">{PROYECTO_FINAL_TITULO}</h2>
       <p className="mt-3 rounded-xl bg-emerald-400 px-3 py-2 text-sm font-bold text-slate-950">
@@ -146,4 +147,6 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
       ) : null}
     </section>
   );
+
+  return <StudentScrumFold title={PROYECTO_FINAL_TITULO}>{card}</StudentScrumFold>;
 }

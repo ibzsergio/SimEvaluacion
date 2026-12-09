@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       workbox: {
-        cacheId: "simeval-20261209-reporte-factor-dias",
+        cacheId: "simeval-20261209-fold-proyecto-final",
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
