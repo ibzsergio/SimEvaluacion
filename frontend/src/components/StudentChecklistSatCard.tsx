@@ -36,8 +36,8 @@ export default function StudentChecklistSatCard({ groupCode }: { groupCode?: str
       <h2 className="mt-1 text-2xl font-bold text-white">{CHECKLIST_SAT_TITULO}</h2>
       <p className="mt-1 text-sm font-semibold text-amber-100">{CHECKLIST_SAT_SUBTITULO}</p>
       <p className="mt-3 rounded-xl bg-amber-400 px-3 py-2 text-sm font-bold text-slate-950">
-        El docente evalúa el sistema con esta checklist. La calificación máxima es {CHECKLIST_SAT_PUNTOS} puntos (
-        {CHECKLIST_SAT_TOTAL} criterios).
+        El docente evalúa el sistema con esta checklist (máx. {CHECKLIST_SAT_PUNTOS} del bloque proyecto;{" "}
+        {CHECKLIST_SAT_TOTAL} criterios). En el parcial: actividades máx. 2 + proyecto máx. 8 = 10.
       </p>
       <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-100">
         <p>

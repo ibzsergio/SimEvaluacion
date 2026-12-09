@@ -12,16 +12,16 @@ import {
 import { formatDateTime, partialLabel } from "../lib/dates";
 import type { ClassGroup, ListasF1PreviewRow } from "../lib/types";
 
-function parseExamDraft(raw: string): number | null | "invalid" {
+function parseExamDraft(raw: string, max = 8): number | null | "invalid" {
   const trimmed = raw.trim().replace(",", ".");
   if (!trimmed) return null;
   const n = Number(trimmed);
-  if (!Number.isFinite(n) || n < 0 || n > 4) return "invalid";
+  if (!Number.isFinite(n) || n < 0 || n > max) return "invalid";
   return Math.round(n * 10) / 10;
 }
 
-function liveTotal(scale6: number, draft: string) {
-  const parsed = parseExamDraft(draft);
+function liveTotal(scale6: number, draft: string, secondMax = 8) {
+  const parsed = parseExamDraft(draft, secondMax);
   if (parsed === "invalid" || parsed == null) return null;
   return Math.round(Math.min(10, scale6 + parsed) * 10) / 10;
 }
@@ -86,17 +86,21 @@ export default function ClosePartialPanel({
   );
   const capturePartial = preview?.scalePartial ?? currentPartial;
   const activityCount = preview?.activityCount ?? 0;
+  const projectMode = preview?.rule?.mode === "project" || (preview?.rule?.scaleMax ?? 6) <= 2;
+  const scaleMax = preview?.rule?.scaleMax ?? (projectMode ? 2 : 6);
+  const secondMax = preview?.rule?.secondMax ?? preview?.rule?.projectMax ?? preview?.rule?.examMax ?? (projectMode ? 8 : 4);
+  const secondLabel = projectMode ? "Proyecto" : "Examen";
 
   const capturedCount = useMemo(() => {
     return examRows.filter((row) => {
-      const parsed = parseExamDraft(drafts[row.studentId] ?? "");
+      const parsed = parseExamDraft(drafts[row.studentId] ?? "", secondMax);
       return parsed !== "invalid" && parsed != null;
     }).length;
-  }, [examRows, drafts]);
+  }, [examRows, drafts, secondMax]);
 
   const invalidCount = useMemo(() => {
-    return examRows.filter((row) => parseExamDraft(drafts[row.studentId] ?? "") === "invalid").length;
-  }, [examRows, drafts]);
+    return examRows.filter((row) => parseExamDraft(drafts[row.studentId] ?? "", secondMax) === "invalid").length;
+  }, [examRows, drafts, secondMax]);
 
   const closeMutation = useMutation({
     mutationFn: (closed: boolean) => updateGroupPartialSettings(selectedGroupId, { partialClosed: closed }),
@@ -125,9 +129,11 @@ export default function ClosePartialPanel({
     mutationFn: () => {
       if (!preview) return Promise.reject(new Error("Sin datos del grupo."));
       const scores = preview.rows.map((row) => {
-        const parsed = parseExamDraft(drafts[row.studentId] ?? "");
+        const parsed = parseExamDraft(drafts[row.studentId] ?? "", secondMax);
         if (parsed === "invalid") {
-          throw new Error(`Examen inválido para ${row.displayName}. Debe ser de 0 a 4.`);
+          throw new Error(
+            `${secondLabel} inválido para ${row.displayName}. Debe ser de 0 a ${secondMax}.`,
+          );
         }
         return { studentId: row.studentId, examScore4: parsed };
       });
@@ -137,7 +143,7 @@ export default function ClosePartialPanel({
       setDirty(false);
       setActionError("");
       setActionSuccess(
-        `Examen guardado: ${result.saved} calificación(es)${result.cleared ? `, ${result.cleared} en blanco` : ""}.${
+        `${secondLabel} guardado: ${result.saved} calificación(es)${result.cleared ? `, ${result.cleared} en blanco` : ""}.${
           partialClosed ? " Puedes volver a descargar LISTAS F1 para ver el cambio." : ""
         }`,
       );
@@ -157,7 +163,7 @@ export default function ClosePartialPanel({
       await qc.invalidateQueries({ queryKey: ["listas-f1-preview", selectedGroupId] });
       setActionError("");
       setActionSuccess(
-        `Ya puedes publicar actividades de ${partialLabel(group.currentPartial ?? currentPartial + 1).toLowerCase()}. El examen se puede capturar después.`,
+        `Ya puedes publicar actividades de ${partialLabel(group.currentPartial ?? currentPartial + 1).toLowerCase()}. El proyecto (0–8) se puede ajustar después.`,
       );
     },
     onError: (error) => {
@@ -196,7 +202,7 @@ export default function ClosePartialPanel({
 
   function handleStartNextPartial() {
     const ok = window.confirm(
-      `¿Comenzar ${partialLabel(nextPartial).toLowerCase()}?\n\nLas actividades actuales se compactan (no se borran). Las nuevas se publican ya como ${partialLabel(nextPartial).toLowerCase()}.\n\nNo hace falta capturar el examen ni cerrar el parcial; eso lo puedes hacer después.`,
+      `¿Comenzar ${partialLabel(nextPartial).toLowerCase()}?\n\nLas actividades actuales se compactan (no se borran). Las nuevas se publican ya como ${partialLabel(nextPartial).toLowerCase()}.\n\nNo hace falta cerrar el parcial ni capturar el proyecto; eso lo puedes hacer después.`,
     );
     if (!ok) return;
     startNextMutation.mutate();
@@ -207,7 +213,7 @@ export default function ClosePartialPanel({
     setDownloading(true);
     try {
       await downloadListasF1Excel();
-      setActionSuccess("Se descargó LISTAS F1 con % de asistencia, escala y examen capturado.");
+      setActionSuccess("Se descargó LISTAS F1 con % de asistencia, actividades (máx. 2) y proyecto (máx. 8).");
     } catch (error) {
       setActionSuccess("");
       setActionError(getApiErrorMessage(error));
@@ -223,14 +229,20 @@ export default function ClosePartialPanel({
 
   async function handleCloseAndDownload() {
     if (invalidCount > 0) {
-      setActionError("Hay calificaciones de examen inválidas. Corrige los valores (0 a 4) antes de cerrar.");
+      setActionError(
+        `Hay calificaciones de ${secondLabel.toLowerCase()} inválidas. Corrige los valores (0 a ${secondMax}) antes de cerrar.`,
+      );
       return;
     }
     const missing = (preview?.rows.length ?? 0) - capturedCount;
     const missingNote =
-      missing > 0 ? `\n\nAún faltan ${missing} alumno(s) sin examen; su columna Examen quedará vacía.` : "";
+      missing > 0
+        ? `\n\nAún faltan ${missing} alumno(s) sin ${secondLabel.toLowerCase()}; su columna quedará vacía.`
+        : "";
     const ok = window.confirm(
-      `¿Cerrar el parcial de este grupo?${missingNote}\n\nSe descargará LISTAS F1 con % de asistencia, escala (máx. 6) y examen (máx. 4).\nLos alumnos NO podrán descargar diploma hasta que valides calificaciones y pulses Activar diplomas.`,
+      projectMode
+        ? `¿Cerrar el parcial de este grupo?${missingNote}\n\nSe descargará LISTAS F1 con % de asistencia, actividades (máx. 2) y proyecto (máx. 8).\nLos alumnos NO podrán descargar diploma hasta que valides calificaciones y pulses Activar diplomas.`
+        : `¿Cerrar el parcial de este grupo?${missingNote}\n\nSe descargará LISTAS F1 con % de asistencia, escala (máx. 6) y examen (máx. 4).\nLos alumnos NO podrán descargar diploma hasta que valides calificaciones y pulses Activar diplomas.`,
     );
     if (!ok) return;
     try {
@@ -253,7 +265,7 @@ export default function ClosePartialPanel({
         className="flex w-full items-start justify-between gap-3 text-left"
       >
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-white sm:text-lg">Examen, cierre de parcial y LISTAS F1</h2>
+          <h2 className="text-base font-semibold text-white sm:text-lg">Proyecto, cierre de parcial y LISTAS F1</h2>
           <p className="mt-1 text-xs text-slate-400 sm:text-sm">
             Grupo {selectedGroup?.code} · {selectedGroup?.shift}
             {currentPartial > 1
@@ -262,7 +274,11 @@ export default function ClosePartialPanel({
                 ? " · Parcial cerrado"
                 : " · Parcial abierto"}
             {diplomaEnabled ? " · Diplomas activos" : partialClosed ? " · Diplomas pendientes de validar" : ""}
-            {preview ? ` · Examen ${capturedCount}/${examRows.length}` : ""}
+            {preview
+              ? projectMode
+                ? ` · Proyecto ${capturedCount}/${examRows.length} · regla 2+8=10`
+                : ` · Examen ${capturedCount}/${examRows.length} · regla 6+4=10`
+              : ""}
           </p>
         </div>
         <span className="mt-0.5 shrink-0 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200">
@@ -365,10 +381,12 @@ export default function ClosePartialPanel({
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="min-w-0">
               <h3 className="text-sm font-semibold text-white sm:text-base">
-                Captura de examen (0 a 4) · {partialLabel(capturePartial)}
+                {secondLabel} (0 a {secondMax}) · {partialLabel(capturePartial)}
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
-                La escala se actualiza al calificar. El examen queda vacío hasta que lo apliques.
+                {projectMode
+                  ? "Actividades + participación = máx. 2. Todo el proyecto = máx. 8. Total 10. Se sugiere desde Proyecto Final / Checklist SAT; puedes ajustarlo."
+                  : "La escala se actualiza al calificar. El examen queda vacío hasta que lo apliques."}
               </p>
             </div>
             <button
@@ -377,7 +395,9 @@ export default function ClosePartialPanel({
               disabled={saveExamMutation.isPending || invalidCount > 0 || !examRows.length}
               className="min-h-11 w-full shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-[#ffffff] hover:bg-emerald-500 disabled:opacity-60 sm:w-auto"
             >
-              {saveExamMutation.isPending ? "Guardando..." : "Guardar calificaciones de examen"}
+              {saveExamMutation.isPending
+                ? "Guardando..."
+                : `Guardar calificaciones de ${secondLabel.toLowerCase()}`}
             </button>
           </div>
 
@@ -389,6 +409,9 @@ export default function ClosePartialPanel({
                 activityCount={activityCount}
                 draft={drafts[row.studentId] ?? ""}
                 disabled={saveExamMutation.isPending}
+                scaleMax={scaleMax}
+                secondMax={secondMax}
+                secondLabel={secondLabel}
                 onChange={(value) => {
                   setDrafts((prev) => ({ ...prev, [row.studentId]: value }));
                   setDirty(true);
@@ -410,8 +433,12 @@ export default function ClosePartialPanel({
                   <th className="px-3 py-2">Entregadas</th>
                   <th className="px-3 py-2">Puntos</th>
                   <th className="px-3 py-2">% Asist.</th>
-                  <th className="px-3 py-2">Escala / 6</th>
-                  <th className="px-3 py-2">Examen / 4</th>
+                  <th className="px-3 py-2">
+                    {projectMode ? `Actividades / ${scaleMax}` : `Escala / ${scaleMax}`}
+                  </th>
+                  <th className="px-3 py-2">
+                    {secondLabel} / {secondMax}
+                  </th>
                   <th className="px-3 py-2">Total / 10</th>
                 </tr>
               </thead>
@@ -423,6 +450,9 @@ export default function ClosePartialPanel({
                     activityCount={activityCount}
                     draft={drafts[row.studentId] ?? ""}
                     disabled={saveExamMutation.isPending}
+                    scaleMax={scaleMax}
+                    secondMax={secondMax}
+                    secondLabel={secondLabel}
                     onChange={(value) => {
                       setDrafts((prev) => ({ ...prev, [row.studentId]: value }));
                       setDirty(true);
@@ -445,12 +475,12 @@ export default function ClosePartialPanel({
       <div className="mt-5 flex flex-col gap-3 rounded-xl border border-rose-400/20 bg-rose-500/5 px-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4">
         <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
           {currentPartial > 1
-            ? "Esta tabla es del parcial en curso. LISTAS F1 descarga la asistencia, la escala y el examen de este mismo parcial."
+            ? "Esta tabla es del parcial en curso. LISTAS F1 descarga asistencia, actividades (máx. 2) y proyecto (máx. 8) de este mismo parcial."
             : partialClosed
               ? diplomaEnabled
-                ? "Los diplomas ya están activos. El examen se puede seguir capturando o corrigiendo; luego vuelve a descargar LISTAS F1 si hace falta."
-                : "Parcial cerrado. Sigue capturando el examen si falta alguien. Cuando valides, pulsa Activar diplomas."
-              : "El examen no es requisito para publicar el siguiente parcial. Al cerrar, LISTAS F1 se descarga; los diplomas se activan después, cuando valides."}
+                ? "Los diplomas ya están activos. El proyecto se puede seguir ajustando; luego vuelve a descargar LISTAS F1 si hace falta."
+                : "Parcial cerrado. Sigue ajustando el proyecto si falta alguien. Cuando valides, pulsa Activar diplomas."
+              : "El proyecto no es requisito para publicar el siguiente parcial. Al cerrar, LISTAS F1 se descarga; los diplomas se activan después, cuando valides."}
         </p>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
           {partialClosed ? (
@@ -503,17 +533,23 @@ function ExamCaptureCard({
   draft,
   disabled,
   onChange,
+  scaleMax,
+  secondMax,
+  secondLabel,
 }: {
   row: ListasF1PreviewRow;
   activityCount: number;
   draft: string;
   disabled: boolean;
   onChange: (value: string) => void;
+  scaleMax: number;
+  secondMax: number;
+  secondLabel: string;
 }) {
-  const parsed = parseExamDraft(draft);
+  const parsed = parseExamDraft(draft, secondMax);
   const invalid = parsed === "invalid";
-  const total = liveTotal(row.scale6, draft);
-  const isFirst = row.scale6 >= 6 && (row.rankingScore ?? 0) > 0;
+  const total = liveTotal(row.scale6, draft, secondMax);
+  const isFirst = row.scale6 >= scaleMax && (row.rankingScore ?? 0) > 0;
   return (
     <article
       className={`rounded-xl border px-3 py-2.5 ${
@@ -529,22 +565,22 @@ function ExamCaptureCard({
           </p>
         </div>
         <p className="shrink-0 text-right text-xs font-semibold text-cyan-100">
-          Escala {row.scale6.toFixed(1)}
+          {scaleMax <= 2 ? "Act." : "Escala"} {row.scale6.toFixed(1)}
         </p>
       </div>
       <div className="mt-2 flex items-center gap-2">
         <label className="min-w-0 flex-1 text-[11px] text-slate-400">
-          Examen
+          {secondLabel}
           <input
             type="number"
             min={0}
-            max={4}
+            max={secondMax}
             step={0.1}
             inputMode="decimal"
             value={draft}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="0–4"
+            placeholder={`0–${secondMax}`}
             className={`mt-0.5 h-11 w-full rounded-lg border bg-slate-900/60 px-3 text-base text-white disabled:opacity-60 ${
               invalid ? "border-rose-400/60" : "border-white/15"
             }`}
@@ -564,18 +600,24 @@ function ExamCaptureRow({
   draft,
   disabled,
   onChange,
+  scaleMax,
+  secondMax,
+  secondLabel,
 }: {
   row: ListasF1PreviewRow;
   activityCount: number;
   draft: string;
   disabled: boolean;
   onChange: (value: string) => void;
+  scaleMax: number;
+  secondMax: number;
+  secondLabel: string;
 }) {
-  const parsed = parseExamDraft(draft);
+  const parsed = parseExamDraft(draft, secondMax);
   const invalid = parsed === "invalid";
-  const total = liveTotal(row.scale6, draft);
+  const total = liveTotal(row.scale6, draft, secondMax);
   const priority = (row.firstGradings ?? 0) > 0 && row.deliveryPriority <= 10;
-  const isFirst = row.scale6 >= 6 && (row.rankingScore ?? 0) > 0;
+  const isFirst = row.scale6 >= scaleMax && (row.rankingScore ?? 0) > 0;
   return (
     <tr
       className={`border-t border-white/5 ${priority || isFirst ? "bg-amber-500/5" : ""} ${
@@ -586,13 +628,15 @@ function ExamCaptureRow({
         <p className="font-medium text-white">{row.displayName}</p>
         {priority ? (
           <p className="text-[11px] text-amber-200/90">
-            Prioridad para el 4 · entregó primero
+            Prioridad de entrega
             {row.firstGradedAt ? ` · ${formatDateTime(row.firstGradedAt)}` : ""}
           </p>
         ) : row.firstGradedAt ? (
           <p className="text-[11px] text-slate-500">1ª entrega {formatDateTime(row.firstGradedAt)}</p>
         ) : isFirst ? (
-          <p className="text-[11px] text-amber-200/90">1° del ranking · escala 6.0</p>
+          <p className="text-[11px] text-amber-200/90">
+            1° del ranking · {scaleMax <= 2 ? "actividades" : "escala"} {scaleMax.toFixed(1)}
+          </p>
         ) : null}
       </td>
       <td className="px-3 py-1.5 align-top text-slate-300">
@@ -605,12 +649,13 @@ function ExamCaptureRow({
         <input
           type="number"
           min={0}
-          max={4}
+          max={secondMax}
           step={0.1}
           value={draft}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="0–4"
+          placeholder={`0–${secondMax}`}
+          aria-label={secondLabel}
           className={`w-20 rounded-lg border bg-slate-900/60 px-2 py-1 text-sm text-white disabled:opacity-60 ${
             invalid ? "border-rose-400/60" : "border-white/15"
           }`}

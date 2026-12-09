@@ -897,8 +897,11 @@ export type ListasF1Preview = {
     currentPartial?: number;
   };
   rule: {
+    mode?: "project" | "exam";
     scaleMax: number;
     examMax: number;
+    projectMax?: number;
+    secondMax?: number;
     activityWeight: number;
     participationWeight: number;
     starsPerDay: number;

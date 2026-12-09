@@ -287,8 +287,8 @@ export default function TeacherScrumActivitiesPanel({
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Actividad Scrum · hoy</p>
               <h3 className="mt-1 text-xl font-bold text-white">Proyecto Final</h3>
               <p className="mt-1 text-sm text-slate-400">
-                Calificación 0–8 según toda la actividad en GitHub desde que se publicó el repo y las anotaciones diarias
-                del REPORTE PROYECTO. Dejas revisiones y notas (provisional hasta cerrar). Grupos 301 y 302.
+                Parte del proyecto (máx. 8 del parcial; las demás actividades suman máx. 2 → total 10). Califica 0–8
+                con GitHub y el REPORTE PROYECTO. Provisional hasta cerrar. Grupos 301 y 302.
               </p>
             </div>
             <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-100">
@@ -305,9 +305,9 @@ export default function TeacherScrumActivitiesPanel({
               <p className="text-xs font-bold uppercase tracking-widest text-amber-300">Actividad Scrum · hoy</p>
               <h3 className="mt-1 text-xl font-bold text-white">Checklist SAT</h3>
               <p className="mt-1 text-sm text-slate-400">
-                Evalúa el Sistema de Alerta Temprana (Primaria Nezahualcoyotl) con la checklist oficial. Marcas
-                criterios, anotas observaciones y publicas hasta 8 puntos por equipo. Los alumnos ven la checklist y,
-                al publicar, su avance y calificación.
+                Evalúa el SAT (Primaria Nezahualcoyotl) con la checklist. Hasta 8 puntos del bloque proyecto del
+                parcial (actividades máx. 2 + proyecto máx. 8 = 10). Los alumnos ven la checklist y, al publicar, su
+                calificación.
               </p>
             </div>
             <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-amber-100">

@@ -9,8 +9,11 @@ import {
   clampExamScore4,
   computeScale6,
   finalGrade10,
+  isProjectActivityName,
   PARTICIPATION_WEIGHT,
+  projectScoreFromGrades,
   rankingScoreForScale,
+  scaleConfigForPartial,
   SCALE_RULE,
 } from "./scaleGrade.js";
 import { getGroupRanking } from "./groupRanking.js";
@@ -71,7 +74,11 @@ export type ListasF1GroupPreview = {
     partialClosedAt: string | null;
     currentPartial: number;
   };
-  rule: typeof SCALE_RULE;
+  rule: ReturnType<typeof scaleConfigForPartial> & {
+    activityWeight: number;
+    participationWeight: number;
+    starsPerDay: number;
+  };
   scalePartial: number;
   livePartial: number;
   activityCount: number;
@@ -222,12 +229,12 @@ async function getGroupScaleData(groupId: string, partialNumber: number): Promis
   const [activities, students, dayRecords] = await Promise.all([
     prisma.activity.findMany({
       where: { groupId, partialNumber: scalePartial },
-      select: { id: true, maxPoints: true },
+      select: { id: true, name: true, maxPoints: true },
     }),
     prisma.user.findMany({
       where: { role: "STUDENT", groupId },
       select: { id: true, displayName: true, listNumber: true, controlNumber: true },
-            orderBy: [{ displayName: "asc" }, { listNumber: "asc" }],
+      orderBy: [{ displayName: "asc" }, { listNumber: "asc" }],
     }),
     prisma.classDayRecord.findMany({
       where: { groupId, partialNumber: scalePartial },
@@ -235,20 +242,42 @@ async function getGroupScaleData(groupId: string, partialNumber: number): Promis
     }),
   ]);
 
-  const activityIds = activities.map((a) => a.id);
-  const activityMax = activities.reduce((acc, a) => acc + (a.maxPoints ?? 0), 0);
+  const projectActivities = activities.filter((activity) => isProjectActivityName(activity.name));
+  const scaleCfg = scaleConfigForPartial(projectActivities.length > 0);
+  const regularActivities =
+    scaleCfg.mode === "project"
+      ? activities.filter((activity) => !isProjectActivityName(activity.name))
+      : activities;
+  const regularIds = regularActivities.map((a) => a.id);
+  const projectIds = scaleCfg.mode === "project" ? projectActivities.map((a) => a.id) : [];
+  const activityMax = regularActivities.reduce((acc, a) => acc + (a.maxPoints ?? 0), 0);
+  const studentIds = students.map((s) => s.id);
 
   const grades =
-    activityIds.length > 0
+    regularIds.length > 0
       ? await prisma.grade.groupBy({
           by: ["studentId"],
-          where: { studentId: { in: students.map((s) => s.id) }, activityId: { in: activityIds } },
+          where: { studentId: { in: studentIds }, activityId: { in: regularIds } },
           _sum: { points: true },
           _count: { _all: true },
         })
       : [];
   const pointsByStudent = new Map(grades.map((g) => [g.studentId, g._sum.points ?? 0]));
   const deliveredByStudent = new Map(grades.map((g) => [g.studentId, g._count._all ?? 0]));
+
+  const projectGradeRows =
+    projectIds.length > 0
+      ? await prisma.grade.findMany({
+          where: { studentId: { in: studentIds }, activityId: { in: projectIds } },
+          select: { studentId: true, points: true },
+        })
+      : [];
+  const projectGradesByStudent = new Map<string, number[]>();
+  for (const row of projectGradeRows) {
+    const list = projectGradesByStudent.get(row.studentId) ?? [];
+    list.push(row.points);
+    projectGradesByStudent.set(row.studentId, list);
+  }
 
   const uniqueDays = new Set(dayRecords.map((r) => r.date.toISOString().slice(0, 10)));
   const classDays = uniqueDays.size;
@@ -314,13 +343,22 @@ async function getGroupScaleData(groupId: string, partialNumber: number): Promis
     const scale = computeScale6({
       rankingScore: row.rankingScore,
       firstPlaceScore,
+      scaleMax: scaleCfg.scaleMax,
     });
-    const activityScore = firstPlaceScore > 0 ? (row.activityPoints / firstPlaceScore) * 6 : 0;
-    const participationScore = firstPlaceScore > 0 ? (row.participationStars / firstPlaceScore) * 6 : 0;
+    const activityScore =
+      firstPlaceScore > 0 ? (row.activityPoints / firstPlaceScore) * scaleCfg.scaleMax : 0;
+    const participationScore =
+      firstPlaceScore > 0 ? (row.participationStars / firstPlaceScore) * scaleCfg.scaleMax : 0;
     const rank = rankingByStudent.get(row.studentId);
     const examRaw = examByStudent.get(row.studentId);
+    const autoProject =
+      scaleCfg.mode === "project"
+        ? projectScoreFromGrades(projectGradesByStudent.get(row.studentId) ?? [])
+        : null;
     const examScore4 =
-      typeof examRaw === "number" && Number.isFinite(examRaw) ? clampExamScore4(examRaw) : null;
+      typeof examRaw === "number" && Number.isFinite(examRaw)
+        ? clampExamScore4(examRaw, scaleCfg.secondMax)
+        : autoProject;
     return {
       ...row,
       activityScore: Math.round(activityScore * 10) / 10,
@@ -362,10 +400,15 @@ async function getGroupScaleData(groupId: string, partialNumber: number): Promis
       partialClosedAt: group.partialClosedAt?.toISOString() ?? null,
       currentPartial,
     },
-    rule: SCALE_RULE,
+    rule: {
+      ...scaleCfg,
+      activityWeight: ACTIVITY_WEIGHT,
+      participationWeight: PARTICIPATION_WEIGHT,
+      starsPerDay: SCALE_RULE.starsPerDay,
+    },
     scalePartial,
     livePartial: currentPartial,
-    activityCount: activities.length,
+    activityCount: regularActivities.length,
     activityMax,
     classDays,
     useParticipation,

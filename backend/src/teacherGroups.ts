@@ -2250,7 +2250,7 @@ teacherGroupsRouter.put("/groups/:groupId/exam-scores", async (req: AuthedReques
       scores: z.array(
         z.object({
           studentId: z.string().min(1),
-          examScore4: z.number().min(0).max(4).nullable(),
+          examScore4: z.number().min(0).max(8).nullable(),
         }),
       ),
     })

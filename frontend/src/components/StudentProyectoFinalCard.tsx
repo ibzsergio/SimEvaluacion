@@ -40,7 +40,8 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
       <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-200">Actividad Scrum · equipo de proyecto</p>
       <h2 className="mt-1 text-2xl font-bold text-white">{PROYECTO_FINAL_TITULO}</h2>
       <p className="mt-3 rounded-xl bg-emerald-400 px-3 py-2 text-sm font-bold text-slate-950">
-        Calificación del proyecto: de 0 a {PROYECTO_FINAL_PUNTOS}. {PROYECTO_FINAL_CRITERIOS}
+        Proyecto: de 0 a {PROYECTO_FINAL_PUNTOS} (en el parcial: actividades máx. 2 + proyecto máx. 8 = 10).{" "}
+        {PROYECTO_FINAL_CRITERIOS}
       </p>
       <div className="mt-3 space-y-2 text-sm leading-relaxed text-slate-100">
         <p>El repositorio tiene que estar público para que el docente pueda leer toda la actividad de cada integrante desde que se publicó en GitHub.</p>
