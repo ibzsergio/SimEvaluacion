@@ -7,6 +7,7 @@ import {
   PROYECTO_FINAL_PUNTOS,
   PROYECTO_FINAL_TITULO,
 } from "../lib/proyectoFinal";
+import ProjectDeliveryLockBanner from "./ProjectDeliveryLockBanner";
 
 export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: string | null }) {
   const code = groupCode?.trim();
@@ -47,6 +48,10 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
           También cuenta lo que el líder reportó cada día en REPORTE PROYECTO y las anotaciones del docente ahí. Solo el
           líder guarda o cambia la liga. Todo el equipo ve la liga, las revisiones y su calificación provisional.
         </p>
+        <p>
+          Candado: si algún integrante del equipo debe aunque sea una actividad del parcial, no pueden entregar el
+          proyecto hasta ponerse al día.
+        </p>
       </div>
       {data?.preview ? (
         <p className="mt-3 text-sm text-cyan-100">
@@ -73,6 +78,8 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
             )}
           </div>
 
+          <ProjectDeliveryLockBanner lock={data.deliveryLock} />
+
           <div className="mt-4 rounded-2xl border border-white/10 p-4">
             <p className="text-sm font-semibold text-white">Liga del repositorio</p>
             {data.link ? (
@@ -82,7 +89,7 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
             ) : (
               <p className="mt-1 text-sm text-amber-100">Todavía no guardan la liga.</p>
             )}
-            {data.isLeader && !data.reviewsClosed ? (
+            {data.isLeader && !data.reviewsClosed && !data.deliveryLock?.locked ? (
               <>
                 <input
                   value={liga}
@@ -100,6 +107,10 @@ export default function StudentProyectoFinalCard({ groupCode }: { groupCode?: st
                   {linkMutation.isPending ? "Guardando..." : "Guardar liga"}
                 </button>
               </>
+            ) : data.isLeader && data.deliveryLock?.locked && !data.reviewsClosed ? (
+              <p className="mt-2 text-sm text-rose-100">
+                La liga está bloqueada hasta que todo el equipo quite sus actividades pendientes.
+              </p>
             ) : !data.isLeader ? (
               <p className="mt-2 text-sm text-slate-300">
                 {data.hasLeader

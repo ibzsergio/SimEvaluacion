@@ -22,6 +22,7 @@ import {
   type ChecklistSatDictamen,
 } from "../lib/checklistSat";
 import type { ClassGroup } from "../lib/types";
+import ProjectDeliveryLockBanner from "./ProjectDeliveryLockBanner";
 
 type Draft = {
   checked: Set<string>;
@@ -157,7 +158,8 @@ export default function TeacherChecklistSatPanel({
         <p className="mt-2 max-w-3xl text-sm text-slate-300">
           Grupo {selectedGroup?.code ?? "—"}. Marca cada criterio verificado en la aplicación del equipo. El avance
           sugiere una calificación de 0 a {CHECKLIST_SAT_PUNTOS} (puedes ajustarla). Al publicar, la nota queda en
-          la actividad del parcial para todos los integrantes. Hay {CHECKLIST_SAT_TOTAL} criterios.
+          la actividad del parcial para todos los integrantes. Hay {CHECKLIST_SAT_TOTAL} criterios. Si el equipo tiene
+          candado (alguien debe actividades), no debería presentar hasta ponerse al día.
         </p>
         <p className="mt-2 text-xs text-slate-500">{CHECKLIST_SAT_FUENTE}</p>
         {error ? <p className="mt-3 text-sm text-rose-200">{error}</p> : null}
@@ -184,6 +186,11 @@ export default function TeacherChecklistSatPanel({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {team.deliveryLock?.locked ? (
+                    <span className="rounded-full border border-rose-400/40 bg-rose-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-rose-100">
+                      Candado
+                    </span>
+                  ) : null}
                   <span
                     className={`rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wide ${
                       team.evaluation.published
@@ -202,6 +209,8 @@ export default function TeacherChecklistSatPanel({
                   </button>
                 </div>
               </div>
+
+              <ProjectDeliveryLockBanner lock={team.deliveryLock} compact />
 
               {open ? (
                 <TeamChecklistEditor

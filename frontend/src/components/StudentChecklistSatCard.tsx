@@ -11,6 +11,7 @@ import {
   checklistSatGruposAbiertos,
   type ChecklistSatDictamen,
 } from "../lib/checklistSat";
+import ProjectDeliveryLockBanner from "./ProjectDeliveryLockBanner";
 
 export default function StudentChecklistSatCard({ groupCode }: { groupCode?: string | null }) {
   const visible = checklistSatGruposAbiertos(groupCode);
@@ -43,6 +44,10 @@ export default function StudentChecklistSatCard({ groupCode }: { groupCode?: str
           Aquí ves los mismos criterios con los que se revisa la aplicación en la defensa: acceso y roles, paneles,
           alerta temprana, datos en red, rúbrica y alcance. Prepárate para demostrar cada casilla.
         </p>
+        <p>
+          Si algún integrante del equipo debe una actividad del parcial, el proyecto queda con candado y no tienen
+          derecho a entregar hasta ponerse al día.
+        </p>
         <p className="text-xs text-slate-500">{CHECKLIST_SAT_FUENTE}</p>
       </div>
 
@@ -54,6 +59,7 @@ export default function StudentChecklistSatCard({ groupCode }: { groupCode?: str
       {data ? (
         <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950/50 p-4">
           <p className="text-xs font-bold uppercase tracking-widest text-slate-400">{data.teamName}</p>
+          <ProjectDeliveryLockBanner lock={data.deliveryLock} compact />
           {published ? (
             <>
               <p className="mt-2 text-sm text-slate-200">

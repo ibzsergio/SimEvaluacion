@@ -1817,6 +1817,16 @@ export type ChecklistSatEvaluation = {
   updatedAt: string | null;
 };
 
+export type ProjectDeliveryLock = {
+  locked: boolean;
+  message: string;
+  debtors: Array<{
+    studentId: string;
+    displayName: string;
+    missing: Array<{ activityId: string; name: string; date: string }>;
+  }>;
+};
+
 export type ChecklistSatStudent = {
   preview?: boolean;
   groupCode: string;
@@ -1825,6 +1835,7 @@ export type ChecklistSatStudent = {
   members?: Array<{ id: string; displayName: string; isLeader: boolean }>;
   maxPoints: number;
   total: number;
+  deliveryLock?: ProjectDeliveryLock;
   evaluation: ChecklistSatEvaluation | null;
 };
 
@@ -1843,6 +1854,7 @@ export type ChecklistSatTeacher = {
     leaderName: string | null;
     members: Array<{ id: string; displayName: string; isLeader: boolean }>;
     evaluation: ChecklistSatEvaluation;
+    deliveryLock?: ProjectDeliveryLock;
   }>;
 };
 
@@ -1902,6 +1914,7 @@ export type ProyectoFinalStudent = {
   scores: Record<string, number>;
   commitSnapshot: import("./proyectoFinal").ProyectoFinalCommitSnapshot | null;
   maxPoints: number;
+  deliveryLock?: ProjectDeliveryLock;
   criteria?: { github: string; reporte: string };
 };
 
@@ -1940,6 +1953,7 @@ export type ProyectoFinalTeacher = {
       notes: Array<{ id: string; label: string; studentId: string | null; points: number }>;
       leaderNotes: Array<{ id: string; label: string; studentId: string; studentName: string }>;
     };
+    deliveryLock?: ProjectDeliveryLock;
   }>;
 };
 

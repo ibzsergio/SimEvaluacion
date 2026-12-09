@@ -4,6 +4,7 @@ import { prisma } from "./prisma.js";
 import { todayClassDayDate } from "./classDayService.js";
 import { requireAuth, requireStudent, requireTeacher, type AuthedRequest } from "./middleware.js";
 import { getPreviewViewGroup, isPreviewControlNumber } from "./previewStudent.js";
+import { getTeamProjectDeliveryLock } from "./projectDeliveryLock.js";
 
 const PUNTOS = 8;
 const TITLE = "Checklist SAT";
@@ -356,27 +357,39 @@ checklistSatTeacherRouter.get("/groups/:groupId/checklist-sat", async (req: Auth
   });
   if (!group) return res.status(404).json({ error: "group_not_found" });
   const [{ estado }, teams] = await Promise.all([leerEstado(groupId), equiposDelGrupo(groupId)]);
+  const teamPayload = teams.map((team) => {
+    const teamKey = `project:${team.id}`;
+    const ev = estado.teams[teamKey] ?? EMPTY_EVAL;
+    const members = [...team.members]
+      .sort((a, b) => a.student.displayName.localeCompare(b.student.displayName, "es"))
+      .map((member) => ({
+        id: member.student.id,
+        displayName: member.student.displayName,
+        isLeader: member.student.id === team.leaderId,
+      }));
+    return {
+      teamKey,
+      teamName: team.name,
+      leaderName: team.members.find((m) => m.student.id === team.leaderId)?.student.displayName ?? null,
+      members,
+      evaluation: resumenEval(ev),
+    };
+  });
+  const locks = await Promise.all(
+    teamPayload.map(async (team) => ({
+      teamKey: team.teamKey,
+      deliveryLock: await getTeamProjectDeliveryLock(groupId, team.members),
+    })),
+  );
+  const lockByTeam = new Map(locks.map((row) => [row.teamKey, row.deliveryLock]));
   return res.json({
     groupCode: group.code,
     maxPoints: PUNTOS,
     total: TOTAL,
-    teams: teams.map((team) => {
-      const teamKey = `project:${team.id}`;
-      const ev = estado.teams[teamKey] ?? EMPTY_EVAL;
-      return {
-        teamKey,
-        teamName: team.name,
-        leaderName: team.members.find((m) => m.student.id === team.leaderId)?.student.displayName ?? null,
-        members: [...team.members]
-          .sort((a, b) => a.student.displayName.localeCompare(b.student.displayName, "es"))
-          .map((member) => ({
-            id: member.student.id,
-            displayName: member.student.displayName,
-            isLeader: member.student.id === team.leaderId,
-          })),
-        evaluation: resumenEval(ev),
-      };
-    }),
+    teams: teamPayload.map((team) => ({
+      ...team,
+      deliveryLock: lockByTeam.get(team.teamKey) ?? { locked: false, message: "", debtors: [] },
+    })),
   });
 });
 
@@ -478,7 +491,10 @@ export function registerStudentChecklistSatRoutes(app: import("express").Express
         message: "No estás en un equipo de proyecto. Pide al docente que te asigne en Roles / Equipos.",
       });
     }
-    const { estado } = await leerEstado(team.groupId);
+    const [{ estado }, deliveryLock] = await Promise.all([
+      leerEstado(team.groupId),
+      getTeamProjectDeliveryLock(team.groupId, team.members),
+    ]);
     const ev = estado.teams[team.teamKey] ?? EMPTY_EVAL;
     const published = ev.published;
     return res.json({
@@ -489,6 +505,7 @@ export function registerStudentChecklistSatRoutes(app: import("express").Express
       members: team.members,
       maxPoints: PUNTOS,
       total: TOTAL,
+      deliveryLock,
       evaluation: published
         ? resumenEval(ev)
         : {

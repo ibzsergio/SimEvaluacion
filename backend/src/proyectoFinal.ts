@@ -6,6 +6,7 @@ import { requireAuth, requireStudent, requireTeacher, type AuthedRequest } from 
 import { getPreviewViewGroup, isPreviewControlNumber, requireNotPreviewStudent } from "./previewStudent.js";
 import { resumenReporteParaEquipos, type ResumenReporteDia } from "./reporteProyecto.js";
 import { notasRepoParaEquipos } from "./repoProyecto.js";
+import { getTeamProjectDeliveryLock } from "./projectDeliveryLock.js";
 
 const PUNTOS = 8;
 const TITLE = "Proyecto Final";
@@ -988,7 +989,7 @@ proyectoFinalTeacherRouter.get("/groups/:groupId/proyecto-final", async (req: Au
       commitSnapshot: estado.commitSnapshots[teamKey] ?? null,
     };
   });
-  const [reportes, repoNotas] = await Promise.all([
+  const [reportes, repoNotas, locks] = await Promise.all([
     resumenReporteParaEquipos(
       groupId,
       teamRows.map((team) => ({
@@ -1004,7 +1005,17 @@ proyectoFinalTeacherRouter.get("/groups/:groupId/proyecto-final", async (req: Au
       groupId,
       teamRows.map((team) => team.teamKey),
     ),
+    Promise.all(
+      teamRows.map(async (team) => ({
+        teamKey: team.teamKey,
+        deliveryLock: await getTeamProjectDeliveryLock(
+          groupId,
+          team.members.map((member) => ({ id: member.id, displayName: member.displayName })),
+        ),
+      })),
+    ),
   ]);
+  const lockByTeam = new Map(locks.map((row) => [row.teamKey, row.deliveryLock]));
   return res.json({
     groupCode: group.code,
     maxPoints: PUNTOS,
@@ -1018,6 +1029,7 @@ proyectoFinalTeacherRouter.get("/groups/:groupId/proyecto-final", async (req: Au
       ...team,
       reporte: reportes[team.teamKey] ?? { days: [], reports: {} },
       repoNotes: repoNotas[team.teamKey] ?? { notes: [], leaderNotes: [] },
+      deliveryLock: lockByTeam.get(team.teamKey) ?? { locked: false, message: "", debtors: [] },
     })),
   });
 });
@@ -1259,7 +1271,13 @@ export function registerStudentProyectoFinalRoutes(app: import("express").Expres
     if (team.groupCode !== "301" && team.groupCode !== "302") {
       return res.status(403).json({ error: "closed", message: "Esta actividad es para los grupos 301 y 302." });
     }
-    const { estado } = await leerEstado(team.groupId);
+    const [{ estado }, deliveryLock] = await Promise.all([
+      leerEstado(team.groupId),
+      getTeamProjectDeliveryLock(
+        team.groupId,
+        team.members.map((member) => ({ id: member.id, displayName: member.displayName })),
+      ),
+    ]);
     const reviews = (estado.reviews[team.teamKey] ?? []).filter(
       (review) => !review.studentId || review.studentId === req.auth!.userId || team.isLeader,
     );
@@ -1281,6 +1299,7 @@ export function registerStudentProyectoFinalRoutes(app: import("express").Expres
         team.isLeader && estado.reviewsClosed[team.teamKey] ? estado.scores[team.teamKey] ?? {} : {},
       commitSnapshot: null,
       maxPoints: PUNTOS,
+      deliveryLock,
       criteria: {
         github: "Toda la actividad pública de cada integrante desde que se publicó el repositorio en GitHub.",
         reporte: "Las anotaciones diarias del REPORTE PROYECTO.",
@@ -1301,6 +1320,17 @@ export function registerStudentProyectoFinalRoutes(app: import("express").Expres
     }
     if (!team.isLeader) {
       return res.status(403).json({ error: "not_leader", message: "Solo el líder del proyecto guarda la liga de GitHub." });
+    }
+    const deliveryLock = await getTeamProjectDeliveryLock(
+      team.groupId,
+      team.members.map((member) => ({ id: member.id, displayName: member.displayName })),
+    );
+    if (deliveryLock.locked) {
+      return res.status(403).json({
+        error: "project_locked",
+        message: deliveryLock.message,
+        deliveryLock,
+      });
     }
     const { anuncio, estado } = await leerEstado(team.groupId);
     if (estado.reviewsClosed[team.teamKey]) {

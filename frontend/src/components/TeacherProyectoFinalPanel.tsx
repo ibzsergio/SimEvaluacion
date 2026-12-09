@@ -18,6 +18,7 @@ import {
 } from "../lib/proyectoFinal";
 import { REPORTE_DIAS } from "../lib/reporteProyecto";
 import type { ClassGroup } from "../lib/types";
+import ProjectDeliveryLockBanner from "./ProjectDeliveryLockBanner";
 
 export default function TeacherProyectoFinalPanel({
   groups,
@@ -135,7 +136,8 @@ export default function TeacherProyectoFinalPanel({
           Grupo {selectedGroup?.code ?? "—"}. {PROYECTO_FINAL_CRITERIOS} Puedes pedir provisionales automáticas (commits,
           asignaciones del reporte y notas negativas). Solo tú las ves; al{" "}
           <span className="font-semibold text-white">cerrar revisiones</span> se publican a los alumnos (0 a{" "}
-          {PROYECTO_FINAL_PUNTOS}).
+          {PROYECTO_FINAL_PUNTOS}). Candado en 301 y 302: si algún integrante debe una actividad del parcial, el equipo no
+          puede guardar la liga del proyecto.
         </p>
         {error ? <p className="mt-3 text-sm text-rose-200">{error}</p> : null}
         {query.isError ? <p className="mt-3 text-sm text-rose-200">{getApiErrorMessage(query.error)}</p> : null}
@@ -152,16 +154,25 @@ export default function TeacherProyectoFinalPanel({
                   <p className="text-lg font-bold text-white">{team.teamName}</p>
                   <p className="text-sm text-slate-300">{team.leaderName ? `Líder: ${team.leaderName}` : "Sin líder"}</p>
                 </div>
-                <span
-                  className={`rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wide ${
-                    team.reviewsClosed
-                      ? "border-amber-400/40 bg-amber-500/15 text-amber-100"
-                      : "border-emerald-400/40 bg-emerald-500/15 text-emerald-100"
-                  }`}
-                >
-                  {team.reviewsClosed ? "Cerrada" : "Abierta"}
-                </span>
+                <div className="flex flex-wrap gap-2">
+                  {team.deliveryLock?.locked ? (
+                    <span className="rounded-full border border-rose-400/40 bg-rose-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-rose-100">
+                      Candado
+                    </span>
+                  ) : null}
+                  <span
+                    className={`rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wide ${
+                      team.reviewsClosed
+                        ? "border-amber-400/40 bg-amber-500/15 text-amber-100"
+                        : "border-emerald-400/40 bg-emerald-500/15 text-emerald-100"
+                    }`}
+                  >
+                    {team.reviewsClosed ? "Cerrada" : "Abierta"}
+                  </span>
+                </div>
               </div>
+
+              <ProjectDeliveryLockBanner lock={team.deliveryLock} compact />
 
               {team.link ? (
                 <a href={team.link} target="_blank" rel="noreferrer" className="mt-2 block text-sm text-sky-200 underline">
