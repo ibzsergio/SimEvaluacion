@@ -74,6 +74,7 @@ import { glosarioTeacherRouter, registerStudentGlosarioRoutes } from "./glosario
 import { ensureReporteSchema, registerStudentReporteProyectoRoutes, reporteProyectoTeacherRouter } from "./reporteProyecto.js";
 import { arbolNavidadTeacherRouter, registerStudentArbolRoutes } from "./arbolNavidad.js";
 import { proyectoFinalTeacherRouter, registerStudentProyectoFinalRoutes } from "./proyectoFinal.js";
+import { checklistSatTeacherRouter, registerStudentChecklistSatRoutes } from "./checklistSat.js";
 import {
   chooseImproLeader,
   improErrorHttp,
@@ -360,6 +361,7 @@ app.use("/teacher", glosarioTeacherRouter);
 app.use("/teacher", reporteProyectoTeacherRouter);
 app.use("/teacher", arbolNavidadTeacherRouter);
 app.use("/teacher", proyectoFinalTeacherRouter);
+app.use("/teacher", checklistSatTeacherRouter);
 app.use("/teacher/office-exam", officeExamTeacherRouter);
 app.use("/teacher/comms", commsTeacherRouter);
 
@@ -893,6 +895,7 @@ registerStudentGlosarioRoutes(app);
 registerStudentReporteProyectoRoutes(app);
 registerStudentArbolRoutes(app);
 registerStudentProyectoFinalRoutes(app);
+registerStudentChecklistSatRoutes(app);
 
 app.post("/student/extra/leader", requireAuth, requireStudent, async (req: AuthedRequest, res) => {
   const body = z.object({ leaderId: z.string().min(1) }).safeParse(req.body ?? {});

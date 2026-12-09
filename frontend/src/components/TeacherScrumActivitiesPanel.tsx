@@ -14,6 +14,7 @@ import TeacherSqlScrumPanel from "./TeacherSqlScrumPanel";
 import TeacherArbolNavidadPanel from "./TeacherArbolNavidadPanel";
 import TeacherReporteProyectoPanel from "./TeacherReporteProyectoPanel";
 import TeacherProyectoFinalPanel from "./TeacherProyectoFinalPanel";
+import TeacherChecklistSatPanel from "./TeacherChecklistSatPanel";
 import TeacherGlosarioPanel from "./TeacherGlosarioPanel";
 import TeacherRepoProyectoPanel from "./TeacherRepoProyectoPanel";
 import TeacherTkinterGitPanel from "./TeacherTkinterGitPanel";
@@ -34,7 +35,7 @@ export default function TeacherScrumActivitiesPanel({
   onSelectGroup: (id: string) => void;
 }) {
   const [current, setCurrent] = useState<
-    "list" | "torre" | "avion" | "extra" | "interfaces" | "impro" | "maquina" | "basedatos" | "examen" | "crud" | "bd2" | "bd3" | "tkinter-git" | "repo-proyecto" | "glosario" | "reporte-proyecto" | "proyecto-final" | "arbol-navidad"
+    "list" | "torre" | "avion" | "extra" | "interfaces" | "impro" | "maquina" | "basedatos" | "examen" | "crud" | "bd2" | "bd3" | "tkinter-git" | "repo-proyecto" | "glosario" | "reporte-proyecto" | "proyecto-final" | "checklist-sat" | "arbol-navidad"
   >("list");
   const avionQuery = useQuery({
     queryKey: ["avion-session", selectedGroupId],
@@ -125,6 +126,13 @@ export default function TeacherScrumActivitiesPanel({
         />
       ) : current === "proyecto-final" ? (
         <TeacherProyectoFinalPanel
+          groups={groups}
+          selectedGroupId={selectedGroupId}
+          onSelectGroup={onSelectGroup}
+          hideGroupPicker
+        />
+      ) : current === "checklist-sat" ? (
+        <TeacherChecklistSatPanel
           groups={groups}
           selectedGroupId={selectedGroupId}
           onSelectGroup={onSelectGroup}
@@ -284,6 +292,25 @@ export default function TeacherScrumActivitiesPanel({
               </p>
             </div>
             <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-100">
+              Publicada
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCurrent("checklist-sat")}
+            className="glass flex w-full items-start justify-between gap-3 p-5 text-left hover:bg-white/5"
+          >
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-amber-300">Actividad Scrum · hoy</p>
+              <h3 className="mt-1 text-xl font-bold text-white">Checklist SAT</h3>
+              <p className="mt-1 text-sm text-slate-400">
+                Evalúa el Sistema de Alerta Temprana (Primaria Nezahualcoyotl) con la checklist oficial. Marcas
+                criterios, anotas observaciones y publicas hasta 8 puntos por equipo. Los alumnos ven la checklist y,
+                al publicar, su avance y calificación.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-amber-100">
               Publicada
             </span>
           </button>

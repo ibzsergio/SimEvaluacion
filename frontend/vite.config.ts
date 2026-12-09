@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       workbox: {
-        cacheId: "simeval-20261202-proy-cero-sin-aporte",
+        cacheId: "simeval-20261209-checklist-sat",
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

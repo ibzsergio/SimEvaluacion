@@ -1803,6 +1803,90 @@ export async function publishGlosarioGrade(groupId: string, teamKey: string) {
   await api.post(`/teacher/groups/${groupId}/glosario/grades`, { teamKey });
 }
 
+export type ChecklistSatEvaluation = {
+  checked: string[];
+  checkedCount: number;
+  total: number;
+  percent: number;
+  suggested: number;
+  score: number | null;
+  effectiveScore: number | null;
+  observations: string;
+  dictamen: import("./checklistSat").ChecklistSatDictamen;
+  published: boolean;
+  updatedAt: string | null;
+};
+
+export type ChecklistSatStudent = {
+  preview?: boolean;
+  groupCode: string;
+  teamKey: string;
+  teamName: string;
+  members?: Array<{ id: string; displayName: string; isLeader: boolean }>;
+  maxPoints: number;
+  total: number;
+  evaluation: ChecklistSatEvaluation | null;
+};
+
+export async function fetchStudentChecklistSat() {
+  const { data } = await api.get<ChecklistSatStudent>("/student/checklist-sat");
+  return data;
+}
+
+export type ChecklistSatTeacher = {
+  groupCode: string;
+  maxPoints: number;
+  total: number;
+  teams: Array<{
+    teamKey: string;
+    teamName: string;
+    leaderName: string | null;
+    members: Array<{ id: string; displayName: string; isLeader: boolean }>;
+    evaluation: ChecklistSatEvaluation;
+  }>;
+};
+
+export async function fetchTeacherChecklistSat(groupId: string) {
+  const { data } = await api.get<ChecklistSatTeacher>(`/teacher/groups/${groupId}/checklist-sat`);
+  return data;
+}
+
+export async function saveTeacherChecklistSat(
+  groupId: string,
+  payload: {
+    teamKey: string;
+    checked: string[];
+    observations?: string;
+    dictamen?: import("./checklistSat").ChecklistSatDictamen;
+    score?: number | null;
+  },
+) {
+  const { data } = await api.post<{ ok: true; evaluation: ChecklistSatEvaluation }>(
+    `/teacher/groups/${groupId}/checklist-sat`,
+    payload,
+  );
+  return data.evaluation;
+}
+
+export async function publishTeacherChecklistSat(
+  groupId: string,
+  payload: { teamKey: string; score?: number | null },
+) {
+  const { data } = await api.post<{ ok: true; evaluation: ChecklistSatEvaluation }>(
+    `/teacher/groups/${groupId}/checklist-sat/publish`,
+    payload,
+  );
+  return data.evaluation;
+}
+
+export async function unpublishTeacherChecklistSat(groupId: string, teamKey: string) {
+  const { data } = await api.post<{ ok: true; evaluation: ChecklistSatEvaluation }>(
+    `/teacher/groups/${groupId}/checklist-sat/unpublish`,
+    { teamKey },
+  );
+  return data.evaluation;
+}
+
 export type ProyectoFinalStudent = {
   preview?: boolean;
   groupCode: string;

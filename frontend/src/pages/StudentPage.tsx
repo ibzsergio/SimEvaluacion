@@ -10,6 +10,7 @@ import StudentExamenCard from "../components/StudentExamenCard";
 import StudentArbolNavidadCard from "../components/StudentArbolNavidadCard";
 import StudentReporteProyectoCard from "../components/StudentReporteProyectoCard";
 import StudentProyectoFinalCard from "../components/StudentProyectoFinalCard";
+import StudentChecklistSatCard from "../components/StudentChecklistSatCard";
 import StudentGlosarioCard from "../components/StudentGlosarioCard";
 import StudentRepoProyectoCard from "../components/StudentRepoProyectoCard";
 import StudentSqlScrumCard from "../components/StudentSqlScrumCard";
@@ -158,6 +159,7 @@ export default function StudentPage() {
       {data.lectura ? <StudentColorReadingCard lectura={data.lectura} /> : null}
 
       <StudentProyectoFinalCard groupCode={data.group?.code} />
+      <StudentChecklistSatCard groupCode={data.group?.code} />
       <StudentReporteProyectoCard groupCode={data.group?.code} />
       <StudentExamenCard groupCode={data.group?.code} />
       <StudentArbolNavidadCard groupCode={data.group?.code} />

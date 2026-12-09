@@ -8,6 +8,7 @@ import { GLOSARIO_TITULO } from "../lib/glosario";
 import { ARBOL_TITULO } from "../lib/arbolNavidad";
 import { REPORTE_TITULO } from "../lib/reporteProyecto";
 import { PROYECTO_FINAL_TITULO } from "../lib/proyectoFinal";
+import { CHECKLIST_SAT_TITULO } from "../lib/checklistSat";
 import { REPO_PROYECTO_TITULO } from "../lib/repoProyecto";
 import { TKINTER_GIT_TITULO } from "../lib/tkinterGit";
 import { MAQUINA_ANNOUNCEMENT_TITLE, maquinaPublicText } from "../lib/maquinaLive";
@@ -24,6 +25,7 @@ function scrumAnnouncementHidden(title: string) {
     title === GLOSARIO_TITULO ||
     title === REPORTE_TITULO ||
     title === PROYECTO_FINAL_TITULO ||
+    title === CHECKLIST_SAT_TITULO ||
     title === ARBOL_TITULO ||
     isCrudAnnouncement(title) ||
     isSqlScrumAnnouncement(title)
