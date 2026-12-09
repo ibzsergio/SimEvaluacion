@@ -268,7 +268,9 @@ export default function TeacherProyectoFinalPanel({
                   Anotaciones REPORTE PROYECTO
                 </p>
                 <p className="mt-1 text-xs text-amber-50/90">
-                  Cuentan para el 8 del proyecto: qué reportó el líder cada día, observaciones y tus notas.
+                  Estas notas diarias son la evidencia de quién trabajó cada día. Al calcular provisionales, quien
+                  faltó días (sin “qué hace” en el reporte) no hereda el 8 del equipo: se aplica un factor por
+                  días trabajados × techo de Git/reporte.
                 </p>
                 <ul className="mt-2 space-y-3">
                   {(team.reporte?.days?.length ? team.reporte.days : REPORTE_DIAS.map((d) => d.id)).map((dayId) => {
@@ -384,16 +386,31 @@ export default function TeacherProyectoFinalPanel({
                   Calificación provisional 0–{PROYECTO_FINAL_PUNTOS}
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  Solo tú las ves. Quien sí trabajó suele quedar cerca de 6.5–7.5 (el 8 no se regala). Cada cifra trae
-                  justificación. Los alumnos las ven al cerrar revisiones.
+                  Individual: no copies el 8 del equipo a todos. Usa “Calcular provisionales” (Git + días del
+                  REPORTE). Ajusta a mano si hace falta. Al cerrar revisiones se publica a cada alumno.
                 </p>
                 <ul className="mt-2 space-y-3">
-                  {team.members.map((member) => (
+                  {team.members.map((member) => {
+                    const dayIds =
+                      team.reporte?.days?.length
+                        ? team.reporte.days
+                        : REPORTE_DIAS.map((day) => day.id);
+                    const daysWithDoing = dayIds.filter((dayId) =>
+                      Boolean(
+                        team.reporte?.reports?.[dayId]?.members
+                          .find((row) => row.id === member.id)
+                          ?.doing.trim(),
+                      ),
+                    ).length;
+                    return (
                     <li key={member.id} className="rounded-lg border border-white/10 bg-slate-950/30 p-2 text-sm text-slate-100">
                       <div className="flex items-center justify-between gap-2">
                         <span>
                           {member.displayName}
                           {member.isLeader ? " · líder" : ""}
+                          <span className="ml-2 text-xs font-normal text-slate-400">
+                            reporte {daysWithDoing}/{dayIds.length} días
+                          </span>
                         </span>
                         <input
                           type="number"
@@ -419,7 +436,8 @@ export default function TeacherProyectoFinalPanel({
                         </ul>
                       ) : null}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
                 {!team.reviewsClosed ? (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -429,7 +447,7 @@ export default function TeacherProyectoFinalPanel({
                       onClick={() => suggestMutation.mutate(team.teamKey)}
                       className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50"
                     >
-                      {suggestMutation.isPending ? "Calculando..." : "Calcular provisionales"}
+                      {suggestMutation.isPending ? "Calculando..." : "Calcular provisionales (Git + días reporte)"}
                     </button>
                     <button
                       type="button"
