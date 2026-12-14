@@ -1,6 +1,12 @@
-/** Escala con proyecto: actividades máx. 2 + proyecto máx. 8 = 10. */
+/** Escala con proyecto (puntos reales): actividades máx. 2 + proyecto máx. 8 = 10. */
 export const SCALE_MAX = 2;
 export const PROJECT_MAX = 8;
+/**
+ * Cómo se escriben en LISTAS F1 (solo presentación; el total real no cambia):
+ * Escala ← proyecto remapeado a 0–6 · Examen ← cuaderno/actividades remapeado a 0–4.
+ */
+export const LISTAS_ESCALA_MAX = 6;
+export const LISTAS_EXAMEN_MAX = 4;
 /** Escala legada (parciales sin proyecto): actividades máx. 6 + examen máx. 4 = 10. */
 export const LEGACY_SCALE_MAX = 6;
 export const LEGACY_EXAM_MAX = 4;
@@ -33,7 +39,7 @@ export function scaleConfigForPartial(hasProjectActivities: boolean): ScaleConfi
       examMax: PROJECT_MAX,
       projectMax: PROJECT_MAX,
       description:
-        "La calificación del parcial suma dos partes: (1) actividades/cuaderno máx. 2; (2) proyecto máx. 8. Total 10. En LISTAS F1: columna Escala = proyecto (0–8) y columna Examen = actividades/cuaderno (0–2); el total no cambia.",
+        "La calificación del parcial suma dos partes reales: actividades/cuaderno máx. 2 + proyecto máx. 8 = 10. En LISTAS F1 (solo columnas): Escala muestra el proyecto en escala 0–6 y Examen el cuaderno en 0–4; el Total sigue siendo la suma real (no cambia).",
     };
   }
   return {
@@ -102,6 +108,21 @@ export function clampProjectScore8(n: number) {
 
 export function finalGrade10(scale6: number, examScore4: number) {
   return round1(clamp(scale6 + examScore4, 0, 10));
+}
+
+/** Proyecto real (0–8) → valor de columna Escala en LISTAS (0–6). */
+export function projectToListasEscala(projectScore: number) {
+  return round1(clamp((projectScore / PROJECT_MAX) * LISTAS_ESCALA_MAX, 0, LISTAS_ESCALA_MAX));
+}
+
+/** Valor Escala LISTAS (0–6) → proyecto real (0–8). */
+export function listasEscalaToProject(escalaDisplay: number) {
+  return round1(clamp((escalaDisplay / LISTAS_ESCALA_MAX) * PROJECT_MAX, 0, PROJECT_MAX));
+}
+
+/** Actividades reales (0–2) → valor de columna Examen en LISTAS (0–4). */
+export function activitiesToListasExamen(activitiesScore: number) {
+  return round1(clamp((activitiesScore / SCALE_MAX) * LISTAS_EXAMEN_MAX, 0, LISTAS_EXAMEN_MAX));
 }
 
 export function isProjectActivityName(name: string) {

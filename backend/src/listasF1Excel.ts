@@ -5,6 +5,7 @@ import { findBestNameMatch, matchSheetToGroupCode, normalizeControlNumber } from
 import { prisma } from "./prisma.js";
 import {
   ACTIVITY_WEIGHT,
+  activitiesToListasExamen,
   attendanceRatePercent,
   clampExamScore4,
   computeScale6,
@@ -12,6 +13,7 @@ import {
   isProjectActivityName,
   PARTICIPATION_WEIGHT,
   projectScoreFromGrades,
+  projectToListasEscala,
   rankingScoreForScale,
   scaleConfigForPartial,
   SCALE_RULE,
@@ -523,8 +525,9 @@ function writeExamAndFinal(
 }
 
 /**
- * Modo proyecto (LISTAS F1): Escala = proyecto (0–8), Examen = actividades/cuaderno (0–2).
- * El total no cambia: sigue siendo actividades + proyecto.
+ * Modo proyecto (LISTAS F1):
+ * Escala = proyecto remapeado a 0–6 · Examen = cuaderno/actividades remapeado a 0–4.
+ * Total = suma real (actividades 0–2 + proyecto 0–8); no se altera.
  */
 function writeProjectModeColumns(
   row: ExcelJS.Row,
@@ -535,14 +538,14 @@ function writeProjectModeColumns(
   const scaleCell = row.getCell(COL.scale);
   const examCell = row.getCell(COL.exam);
   const finalCell = row.getCell(COL.final);
-  examCell.value = activitiesScale;
+  examCell.value = activitiesToListasExamen(activitiesScale);
   if (!examCell.numFmt) examCell.numFmt = "0.0";
   if (projectScore == null) {
     scaleCell.value = null;
     writeFinalFormula(finalCell, rowNum);
     return;
   }
-  scaleCell.value = projectScore;
+  scaleCell.value = projectToListasEscala(projectScore);
   if (!scaleCell.numFmt) scaleCell.numFmt = "0.0";
   finalCell.value = finalGrade10(activitiesScale, projectScore);
   if (!finalCell.numFmt) finalCell.numFmt = "0.0";
@@ -576,7 +579,7 @@ function fillSheetFromPool(
     const row = sheet.getRow(excel.row);
     writeAttendanceCell(row.getCell(COL.attendance), student.attendancePercent);
     if (mode === "project") {
-      // Escala ← proyecto (8). Examen ← actividades/cuaderno (2). Total igual.
+      // Escala ← proyecto (como 0–6). Examen ← cuaderno (como 0–4). Total = 2+8 real.
       writeProjectModeColumns(row, excel.row, student.scale6, student.examScore4);
     } else {
       writeScaleCell(row.getCell(COL.scale), student.scale6);
