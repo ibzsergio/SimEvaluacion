@@ -33,7 +33,7 @@ export function scaleConfigForPartial(hasProjectActivities: boolean): ScaleConfi
       examMax: PROJECT_MAX,
       projectMax: PROJECT_MAX,
       description:
-        "La calificación del parcial suma dos partes: (1) todas las actividades y la participación valen máximo 2 puntos (relativo al 1° del ranking de ese bloque); (2) todo lo del proyecto vale máximo 8 puntos. Total = actividades + proyecto (máximo 10).",
+        "La calificación del parcial suma dos partes: (1) actividades/cuaderno máx. 2; (2) proyecto máx. 8. Total 10. En LISTAS F1: columna Escala = proyecto (0–8) y columna Examen = actividades/cuaderno (0–2); el total no cambia.",
     };
   }
   return {

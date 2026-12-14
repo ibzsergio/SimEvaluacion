@@ -522,6 +522,32 @@ function writeExamAndFinal(
   if (!finalCell.numFmt) finalCell.numFmt = "0.0";
 }
 
+/**
+ * Modo proyecto (LISTAS F1): Escala = proyecto (0–8), Examen = actividades/cuaderno (0–2).
+ * El total no cambia: sigue siendo actividades + proyecto.
+ */
+function writeProjectModeColumns(
+  row: ExcelJS.Row,
+  rowNum: number,
+  activitiesScale: number,
+  projectScore: number | null,
+) {
+  const scaleCell = row.getCell(COL.scale);
+  const examCell = row.getCell(COL.exam);
+  const finalCell = row.getCell(COL.final);
+  examCell.value = activitiesScale;
+  if (!examCell.numFmt) examCell.numFmt = "0.0";
+  if (projectScore == null) {
+    scaleCell.value = null;
+    writeFinalFormula(finalCell, rowNum);
+    return;
+  }
+  scaleCell.value = projectScore;
+  if (!scaleCell.numFmt) scaleCell.numFmt = "0.0";
+  finalCell.value = finalGrade10(activitiesScale, projectScore);
+  if (!finalCell.numFmt) finalCell.numFmt = "0.0";
+}
+
 function writePartialHeading(sheet: ExcelJS.Worksheet, partialNumber: number) {
   const cell = sheet.getCell("G7");
   const current = cellText(cell.value);
@@ -530,7 +556,12 @@ function writePartialHeading(sheet: ExcelJS.Worksheet, partialNumber: number) {
   }
 }
 
-function fillSheetFromPool(sheet: ExcelJS.Worksheet, rows: ListasF1StudentRow[], partialNumber: number) {
+function fillSheetFromPool(
+  sheet: ExcelJS.Worksheet,
+  rows: ListasF1StudentRow[],
+  partialNumber: number,
+  mode: "project" | "exam" = "exam",
+) {
   const excelRows = buildExcelStudentRows(sheet);
   writePartialHeading(sheet, partialNumber);
   const dateCell = sheet.getCell("F9");
@@ -544,8 +575,13 @@ function fillSheetFromPool(sheet: ExcelJS.Worksheet, rows: ListasF1StudentRow[],
     if (!student) continue;
     const row = sheet.getRow(excel.row);
     writeAttendanceCell(row.getCell(COL.attendance), student.attendancePercent);
-    writeScaleCell(row.getCell(COL.scale), student.scale6);
-    writeExamAndFinal(row, excel.row, student.scale6, student.examScore4);
+    if (mode === "project") {
+      // Escala ← proyecto (8). Examen ← actividades/cuaderno (2). Total igual.
+      writeProjectModeColumns(row, excel.row, student.scale6, student.examScore4);
+    } else {
+      writeScaleCell(row.getCell(COL.scale), student.scale6);
+      writeExamAndFinal(row, excel.row, student.scale6, student.examScore4);
+    }
   }
 }
 
@@ -559,12 +595,16 @@ export async function generateListasF1Excel(teacherId: string): Promise<Buffer |
     orderBy: { code: "asc" },
   });
 
-  const byCode = new Map<string, { partial: number; rows: ListasF1StudentRow[] }>();
+  const byCode = new Map<string, { partial: number; rows: ListasF1StudentRow[]; mode: "project" | "exam" }>();
   for (const group of groups) {
     const partial = Math.max(1, group.currentPartial ?? 1);
     const preview = await getGroupScaleData(group.id, partial);
     if (!preview) continue;
-    byCode.set(group.code.trim(), { partial, rows: preview.rows });
+    byCode.set(group.code.trim(), {
+      partial,
+      rows: preview.rows,
+      mode: preview.rule.mode === "project" ? "project" : "exam",
+    });
   }
 
   const sheetCodes = new Set<string>([
@@ -576,7 +616,7 @@ export async function generateListasF1Excel(teacherId: string): Promise<Buffer |
     if (!owned) continue;
     const sheet = findSheetForGroup(workbook, code);
     if (!sheet) continue;
-    fillSheetFromPool(sheet, owned.rows, owned.partial);
+    fillSheetFromPool(sheet, owned.rows, owned.partial, owned.mode);
   }
 
   const out = await workbook.xlsx.writeBuffer();

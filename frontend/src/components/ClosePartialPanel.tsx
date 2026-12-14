@@ -385,7 +385,7 @@ export default function ClosePartialPanel({
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
                 {projectMode
-                  ? "Actividades + participación = máx. 2. Todo el proyecto = máx. 8. Total 10. Se sugiere desde Proyecto Final / Checklist SAT; puedes ajustarlo."
+                  ? "En LISTAS F1: Escala = proyecto (0–8) y Examen = actividades/cuaderno (0–2). El total no cambia (suma 10). Puedes ajustar el proyecto; las actividades salen del ranking."
                   : "La escala se actualiza al calificar. El examen queda vacío hasta que lo apliques."}
               </p>
             </div>
@@ -412,6 +412,7 @@ export default function ClosePartialPanel({
                 scaleMax={scaleMax}
                 secondMax={secondMax}
                 secondLabel={secondLabel}
+                projectMode={projectMode}
                 onChange={(value) => {
                   setDrafts((prev) => ({ ...prev, [row.studentId]: value }));
                   setDirty(true);
@@ -434,10 +435,10 @@ export default function ClosePartialPanel({
                   <th className="px-3 py-2">Puntos</th>
                   <th className="px-3 py-2">% Asist.</th>
                   <th className="px-3 py-2">
-                    {projectMode ? `Actividades / ${scaleMax}` : `Escala / ${scaleMax}`}
+                    {projectMode ? `Escala · Proyecto / ${secondMax}` : `Escala / ${scaleMax}`}
                   </th>
                   <th className="px-3 py-2">
-                    {secondLabel} / {secondMax}
+                    {projectMode ? `Examen · Cuaderno / ${scaleMax}` : `${secondLabel} / ${secondMax}`}
                   </th>
                   <th className="px-3 py-2">Total / 10</th>
                 </tr>
@@ -453,6 +454,7 @@ export default function ClosePartialPanel({
                     scaleMax={scaleMax}
                     secondMax={secondMax}
                     secondLabel={secondLabel}
+                    projectMode={projectMode}
                     onChange={(value) => {
                       setDrafts((prev) => ({ ...prev, [row.studentId]: value }));
                       setDirty(true);
@@ -536,6 +538,7 @@ function ExamCaptureCard({
   scaleMax,
   secondMax,
   secondLabel,
+  projectMode = false,
 }: {
   row: ListasF1PreviewRow;
   activityCount: number;
@@ -545,6 +548,7 @@ function ExamCaptureCard({
   scaleMax: number;
   secondMax: number;
   secondLabel: string;
+  projectMode?: boolean;
 }) {
   const parsed = parseExamDraft(draft, secondMax);
   const invalid = parsed === "invalid";
@@ -564,13 +568,19 @@ function ExamCaptureCard({
             {isFirst ? " · 1°" : ""}
           </p>
         </div>
-        <p className="shrink-0 text-right text-xs font-semibold text-cyan-100">
-          {scaleMax <= 2 ? "Act." : "Escala"} {row.scale6.toFixed(1)}
-        </p>
+        {projectMode ? (
+          <p className="shrink-0 text-right text-xs font-semibold text-slate-300">
+            Examen · cuaderno {row.scale6.toFixed(1)}
+          </p>
+        ) : (
+          <p className="shrink-0 text-right text-xs font-semibold text-cyan-100">
+            Escala {row.scale6.toFixed(1)}
+          </p>
+        )}
       </div>
       <div className="mt-2 flex items-center gap-2">
         <label className="min-w-0 flex-1 text-[11px] text-slate-400">
-          {secondLabel}
+          {projectMode ? "Escala · proyecto" : secondLabel}
           <input
             type="number"
             min={0}
@@ -603,6 +613,7 @@ function ExamCaptureRow({
   scaleMax,
   secondMax,
   secondLabel,
+  projectMode = false,
 }: {
   row: ListasF1PreviewRow;
   activityCount: number;
@@ -612,12 +623,29 @@ function ExamCaptureRow({
   scaleMax: number;
   secondMax: number;
   secondLabel: string;
+  projectMode?: boolean;
 }) {
   const parsed = parseExamDraft(draft, secondMax);
   const invalid = parsed === "invalid";
   const total = liveTotal(row.scale6, draft, secondMax);
   const priority = (row.firstGradings ?? 0) > 0 && row.deliveryPriority <= 10;
   const isFirst = row.scale6 >= scaleMax && (row.rankingScore ?? 0) > 0;
+  const projectInput = (
+    <input
+      type="number"
+      min={0}
+      max={secondMax}
+      step={0.1}
+      value={draft}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={`0–${secondMax}`}
+      aria-label={projectMode ? "Escala · proyecto" : secondLabel}
+      className={`w-20 rounded-lg border bg-slate-900/60 px-2 py-1 text-sm text-white disabled:opacity-60 ${
+        invalid ? "border-rose-400/60" : "border-white/15"
+      }`}
+    />
+  );
   return (
     <tr
       className={`border-t border-white/5 ${priority || isFirst ? "bg-amber-500/5" : ""} ${
@@ -644,23 +672,17 @@ function ExamCaptureRow({
       </td>
       <td className="px-3 py-1.5 align-top text-slate-300">{row.activityPoints}</td>
       <td className="px-3 py-1.5 align-top text-slate-300">{row.attendancePercent}%</td>
-      <td className="px-3 py-1.5 align-top font-semibold text-cyan-100">{row.scale6.toFixed(1)}</td>
-      <td className="px-3 py-1.5 align-top">
-        <input
-          type="number"
-          min={0}
-          max={secondMax}
-          step={0.1}
-          value={draft}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={`0–${secondMax}`}
-          aria-label={secondLabel}
-          className={`w-20 rounded-lg border bg-slate-900/60 px-2 py-1 text-sm text-white disabled:opacity-60 ${
-            invalid ? "border-rose-400/60" : "border-white/15"
-          }`}
-        />
-      </td>
+      {projectMode ? (
+        <>
+          <td className="px-3 py-1.5 align-top">{projectInput}</td>
+          <td className="px-3 py-1.5 align-top font-semibold text-cyan-100">{row.scale6.toFixed(1)}</td>
+        </>
+      ) : (
+        <>
+          <td className="px-3 py-1.5 align-top font-semibold text-cyan-100">{row.scale6.toFixed(1)}</td>
+          <td className="px-3 py-1.5 align-top">{projectInput}</td>
+        </>
+      )}
       <td className="px-3 py-1.5 align-top font-semibold text-emerald-200">
         {total == null ? "—" : total.toFixed(1)}
       </td>
